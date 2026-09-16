@@ -1,53 +1,46 @@
 # RAG Agent 系统 —— 语义检索 + ReAct 自我纠错 + 跨轮记忆
 
-> 基于 **LangGraph + DeepSeek + ChromaDB** 构建的检索增强生成 Agent，完整落地岗位要求的 Agent 三要素：**Planning（意图分类 + 条件路由）、Tool Use（沙箱代码执行）、Memory（跨轮对话记忆）**，并配套**数据飞轮**（日志采集 → 坏 Case 自动标记 → 可视化看板）实现质量的持续改进。
+> 基于 **LangGraph + DeepSeek + ChromaDB** 构建的检索增强生成 Agent，完整落地 Agent 三要素：**Planning（意图分类 + 条件路由）、Tool Use（沙箱代码执行）、Memory（跨轮会话记忆）**；并配套**检索质量评测体系**与**数据飞轮**，形成「评测 → 定位短板 → 优化 → 复测」的闭环。
 
 ---
 
 ## 一、项目亮点
 
-1. **ReAct 式自我纠错检索**：Agent 在检索后先做"信息充分性检查"，信息不足时自动调用 LLM 改写查询词重新检索，而非一次性 RAG 的"搜一次就生成"。
-2. **Tool Use（代码执行工具）**：支持执行代码块 / 算式，采用 `subprocess` 子进程 + 超时 + 临时目录三重隔离，替代不安全的 `exec` 裸执行。
-3. **跨轮对话记忆（Memory）**：基于 LangGraph `MemorySaver` + `thread_id` 实现会话级记忆，同一会话内上下文延续。
-4. **真实语义嵌入**：从"假嵌入"演进到 `all-MiniLM-L6-v2` 真实向量模型，支持 PDF/TXT 双格式、章节聚合 + 代码行聚合的智能切分。
-5. **数据飞轮闭环**：每次问答记录路由、上下文长度、回答质量，自动标记坏 Case，Gradio 看板可视化，支撑质量评估与持续迭代。
-6. **工程化交付**：密钥环境变量管理、`.gitignore`、`requirements.txt`，全流程可复现。
+1. **检索质量可量化评测**：自建 20 条 query 的评测集，实现 `Hit Rate@k / Recall@k / MRR / 随机 baseline` 四类指标，用数据驱动优化决策（详见第五节）。
+2. **数据驱动的三轮优化**：由评测发现「向量检索效果竟低于随机检索」，定位到切分噪声与模型语言不匹配两大根因，**Top-1 命中率从 5% 提升至 60%，MRR 从 0.104 提升至 0.762**。
+3. **ReAct 式自我纠错检索**：检索后先做「信息充分性检查」，不足时自动调用 LLM 改写查询词重新检索，并以 `current_query != 原问题` 作为边界条件防止死循环。
+4. **Tool Use（沙箱代码执行）**：`subprocess` 子进程 + 5s 超时 + 临时目录三重隔离，替代不安全的 `exec` 裸执行。
+5. **跨轮记忆（Memory）**：基于 LangGraph `MemorySaver` + `thread_id` 实现会话级上下文延续。
+6. **数据飞轮闭环**：每次问答落 JSONL 日志，自动标记坏 Case，Gradio 看板可视化，支撑持续迭代。
+7. **工程化**：密钥环境变量管理、embedding 配置统一收口（`embedding_utils.py`）、`.gitignore` / `requirements.txt` 齐备。
 
 ---
 
 ## 二、系统架构
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                      Gradio Web 界面                         │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-                    ┌──────▼──────┐
-                    │ LangGraph    │  Agent 编排（状态机）
-                    │  StateGraph  │
-                    └──────┬──────┘
-                           │
-        ┌──────────────────┼──────────────────┐
-        │                  │                  │
- ┌──────▼──────┐   ┌───────▼───────┐   ┌──────▼──────┐
- │ ChromaDB    │   │ DeepSeek LLM  │   │ MemorySaver │
- │ 向量检索     │   │ 生成/改写查询  │   │ 跨轮记忆     │
- └─────────────┘   └───────────────┘   └─────────────┘
-        │
-        │  (embedding: all-MiniLM-L6-v2)
-        │
- ┌──────▼──────────────────────────────────────────────┐
- │ 数据飞轮：logger_utils → logs/*.jsonl → dashboard   │
- └─────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    UI["Gradio Web 界面"] --> AG["LangGraph StateGraph<br/>Agent 编排层"]
+    AG --> CR["ChromaDB<br/>向量检索"]
+    AG --> LLM["DeepSeek LLM<br/>生成 / 查询改写"]
+    AG --> MEM["MemorySaver<br/>跨轮会话记忆"]
+    CR --- EMB["embedding: bge-small-zh-v1.5"]
+    AG --> DF["数据飞轮<br/>日志 → 坏 Case → 可视化看板"]
+    EV["evaluate_retrieval.py<br/>检索质量评测"] -.评估.-> CR
 ```
 
 ### Agent 状态图（数据流）
 
-```
-classify_intent ──┬──> retrieve ──> check_sufficiency ──┬──> generate ──> END
-                  │                        │ (信息不足)  │
-                  │                        └──> rewrite ─┘
-                  └──> execute_code ──────────────────────┘
+```mermaid
+flowchart LR
+    S([用户提问]) --> CI{"classify_intent<br/>意图分类"}
+    CI -->|检索意图| R["retrieve<br/>向量检索"]
+    CI -->|代码意图| EC["execute_code<br/>沙箱执行"]
+    R --> CS{"check_sufficiency<br/>信息充分性检查"}
+    CS -->|不充分| RW["改写查询词"] --> R
+    CS -->|充分| G["generate<br/>生成回答"]
+    EC --> G
+    G --> E([返回答案])
 ```
 
 | 节点 | 职责 | 对应 Agent 能力 |
@@ -75,29 +68,42 @@ cp .env.example .env
 # 编辑 .env，填入你的 DEEPSEEK_API_KEY
 ```
 
-### 3. 建库（导入文档到向量库）
+### 3. 准备 embedding 模型（中文语义模型）
+
+项目使用 `BAAI/bge-small-zh-v1.5`（约 91MB）。代码会优先读取本地目录 `models/bge-small-zh-v1.5/`，不存在时自动下载：
 
 ```bash
-python retriever_pure.py        # 默认导入 Data_base/边车模式.txt
+# 国内网络建议走镜像
+export HF_ENDPOINT=https://hf-mirror.com
+export HF_HUB_DISABLE_XET=1          # 镜像站不支持 Xet 协议
+python -c "from huggingface_hub import snapshot_download; snapshot_download('BAAI/bge-small-zh-v1.5', local_dir='./models/bge-small-zh-v1.5')"
 ```
 
-### 4. 启动 Web 界面
+### 4. 建库（导入文档到向量库）
 
 ```bash
-python agent_langgraph.py       # 启动 Gradio 界面
+python retriever_pure.py                       # 默认导入 Data_base/边车模式.txt
+python retriever_pure.py ./Data_base/xxx.txt   # 指定文档
 ```
 
-### 5. （可选）查看数据看板
+### 5. 评测检索质量
 
 ```bash
-python dashboard.py             # 数据飞轮可视化看板
+python evaluate_retrieval.py    # 输出 Hit Rate@k / Recall@k / MRR 报告
 ```
 
-### 命令行快速问答
+### 6. 启动 Web 界面
+
+```bash
+python agent_langgraph.py       # Gradio 交互界面
+python dashboard.py             # 数据飞轮看板（可选）
+```
+
+### 命令行工具
 
 ```bash
 python qa_with_openai.py        # 单轮 RAG 问答
-python quick_query.py           # 直接查询向量库
+python quick_query.py           # 向量库直查
 ```
 
 ---
@@ -106,37 +112,85 @@ python quick_query.py           # 直接查询向量库
 
 ```
 Rag_14Days/
-├── agent_langgraph.py     # 核心 Agent（LangGraph 状态机 + Memory + 沙箱）
-├── retriever_pure.py      # 文档加载 + 切分 + 建库
-├── ingest_new_doc.py      # 增量入库
-├── qa_with_openai.py      # 命令行单轮问答
-├── quick_query.py         # 向量库直查
-├── logger_utils.py        # 交互日志 + 坏 Case 标记
-├── dashboard.py           # 数据飞轮看板（Gradio）
-├── analyze_logs.py        # 日志统计分析
-├── visualize_data.py      # 向量库数据预览
-├── requirements.txt       # 依赖清单
-├── .env.example           # 环境变量模板
-└── Data_base/             # 知识库源文档
+├── agent_langgraph.py       # 核心 Agent（LangGraph 状态机 + Memory + 沙箱）
+├── embedding_utils.py       # 【共享】embedding 模型选择 + 向量库连接
+├── retriever_pure.py        # 文档加载 + 智能切分 + 建库
+├── evaluate_retrieval.py    # 【评测】检索质量指标（Hit Rate / Recall / MRR）
+├── ingest_new_doc.py        # 增量入库
+├── qa_with_openai.py        # 命令行单轮问答
+├── quick_query.py           # 向量库直查
+├── logger_utils.py          # 交互日志 + 坏 Case 标记
+├── dashboard.py             # 数据飞轮看板（Gradio）
+├── analyze_logs.py          # 日志统计分析
+├── visualize_data.py        # 向量库数据预览
+├── Data_base/               # 知识库源文档
+├── requirements.txt
+├── .env.example
+└── models/                  # 本地 embedding 模型（不入库）
 ```
 
 ---
 
-## 五、演进记录（学习路径）
+## 五、评测驱动优化（核心工作）
 
-| 阶段 | 内容 | 状态 |
-|---|---|---|
-| 假嵌入 → 真实语义嵌入 | `MyDummyEmbedding` 全零向量 → `all-MiniLM-L6-v2` | ✅ 完成 |
-| 单次检索 → ReAct 自我纠错 | 增加 `check_sufficiency` 节点，信息不足自动改写查询 | ✅ 完成 |
-| `exec` 裸执行 → 沙箱 | `subprocess` + 超时 + 临时目录隔离 | ✅ 完成 |
-| 无记忆 → 跨轮记忆 | `MemorySaver` + `thread_id` | ✅ 完成 |
-| 外部工具扩展 | 接入搜索引擎 / Shell（规划中） | 🚧 待做 |
+### 5.1 评测方法
+
+- **测试集**：人工构造 20 条 query，覆盖知识库各章节，每条标注期望命中的关键词作为 ground truth
+- **命中判定**：检索结果片段包含任一期望关键词即视为召回
+- **指标定义**：
+  - `Hit Rate@k` — 前 k 个结果中至少命中 1 个关键词的 query 占比
+  - `Recall@k` — 前 k 个结果覆盖的期望关键词数 / 期望关键词总数
+  - `MRR` — 首个命中结果排名倒数的均值（衡量排序质量）
+- **对照实验**：随机检索 baseline，用于验证「向量检索是否真的优于瞎猜」
+
+### 5.2 三轮迭代结果
+
+| 迭代 | 关键改动 | Hit@1 | Hit@3 | Hit@5 | MRR |
+|---|---|---|---|---|---|
+| **v1** 初版 | `all-MiniLM-L6-v2` + 按章节粗切分 | 5.0% | 15.0% | 20.0% | 0.104 |
+| **v2** 切分优化 | 过滤目录噪声 + 句子级细切分 + 章节标题前缀 | 5.0% | 35.0% | 60.0% | 0.224 |
+| **v3** 中文模型 | 换用 `bge-small-zh-v1.5` | **60.0%** | **85.0%** | **100%** | **0.762** |
+
+> 随机检索 baseline（Top-5）：v1 时 55.0%、v2 时 75.0% —— **v1/v2 的向量检索效果甚至不及随机检索**，这正是需要评测的原因。
+
+### 5.3 根因定位与修复
+
+**问题一：目录碎片污染向量库（v1 → v2）**
+
+调试发现向量库 10 个片段中有 5 个是纯目录行（如「三、边车模式设计思想」，仅 10 个字符）。查询"边车模式是什么"时，这些无信息量的碎片挤占了 Top-5 位置，真正包含答案的片段反而排到第 3 位。
+
+修复：过滤网页噪声（回到顶部 / 阅读目录 / 原文链接）、丢弃无正文的孤立标题、长章节按句子边界二次切分（≤300 字符）、每个片段保留所属章节标题前缀（contextual chunking）。
+
+**问题二：embedding 模型与语料语言不匹配（v2 → v3）**
+
+切分优化后向量检索（60%）仍低于随机（75%）。定位到 `all-MiniLM-L6-v2` 是**英文语义模型**，对中文语料的向量表示质量差，导致相似度排序接近随机。
+
+修复：换用中文语义模型 `BAAI/bge-small-zh-v1.5`，并将 embedding 配置收口到 `embedding_utils.py`，避免各脚本模型不一致导致「查询向量与库内向量不在同一语义空间」。
+
+### 5.4 局限说明
+
+测试集仅 20 条、由个人构造，且知识库规模较小（10 个片段），指标绝对值不宜外推；但**同一测试集下的优化前后对比**能有效反映改动收益。后续可扩充测试集、引入 LLM-as-Judge 做端到端答案质量评估。
 
 ---
 
-## 六、待改进方向
+## 六、演进记录
 
-- [ ] 引入 LangGraph `ToolNode` 设计模式，标准化工具接入
-- [ ] 增加 `Human-in-the-loop`（危险操作前人工确认）
-- [ ] 检索质量评估指标（Recall@k / Hit Rate）
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| 假嵌入 → 真实语义嵌入 | `MyDummyEmbedding` 全零向量 → 真实向量模型 | ✅ |
+| 单次检索 → ReAct 自我纠错 | 增加 `check_sufficiency` 节点自动改写查询 | ✅ |
+| `exec` 裸执行 → 沙箱 | `subprocess` + 超时 + 临时目录隔离 | ✅ |
+| 无记忆 → 跨轮记忆 | `MemorySaver` + `thread_id` | ✅ |
+| 无评测 → 可量化评测 | `evaluate_retrieval.py`（Hit Rate / Recall / MRR） | ✅ |
+| 英文模型 → 中文语义模型 | `all-MiniLM-L6-v2` → `bge-small-zh-v1.5`（Top-1 5%→60%） | ✅ |
+| 手工路由 → ToolNode 标准化 | 接入多个工具由 LLM 自主调度 | 🚧 进行中 |
+| 危险操作前人工确认 | LangGraph `interrupt` 实现 Human-in-the-loop | 🚧 待做 |
+
+---
+
+## 七、待改进方向
+
+- [ ] 接入 LangGraph `ToolNode`，工具调用标准化 + 多工具自主调度
+- [ ] `Human-in-the-loop`：危险操作执行前暂停等待人工确认
+- [ ] 扩充评测集规模，引入 LLM-as-Judge 评估生成质量
 - [ ] 流式输出（SSE）

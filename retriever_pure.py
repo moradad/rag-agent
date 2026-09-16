@@ -1,131 +1,166 @@
+# -*- coding: utf-8 -*-
+"""文档加载 + 智能切分 + 向量库构建
+
+【优化说明】本版切分策略由 evaluate_retrieval.py 的评测结果驱动，针对初版暴露的
+问题做了修复：
+
+  初版问题（评测数据）：
+    - 向量库仅 10 个片段，其中 5 个是"一、场景引入"这类纯目录行（长度 6~37 字符）
+    - Top-5 命中率仅 20%，低于随机检索 baseline 的 55%
+    - 最长片段达 1142 字符，语义过于混杂，检索粒度粗
+
+  本版改进：
+    1. 过滤网页噪声（回到顶部/阅读目录/原文链接等），目录碎片不再入库
+    2. 过滤无正文的孤立标题行与过短片段（< MIN_CHUNK_CHARS）
+    3. 长章节按句子边界二次切分，单片段控制在 MAX_CHUNK_CHARS 以内
+    4. 每个片段保留所属章节标题前缀（contextual chunking），增强语义辨识度
+
+用法:
+    python retriever_pure.py                       # 使用默认文档建库
+    python retriever_pure.py ./Data_base/xxx.txt   # 指定文档建库
+"""
+
 import os
 import re
+import sys
 
-# 优先使用本地缓存的模型，避免每次启动联网去 HuggingFace 校验
-os.environ.setdefault("HF_HUB_OFFLINE", "1")
-os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-
-import chromadb
-from chromadb.api.types import EmbeddingFunction, Documents
-from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
-
-# ------------------ 使用轻量级本地模型（无需网络，80MB） ------------------
-embedding_fn = SentenceTransformerEmbeddingFunction(
-    model_name="all-MiniLM-L6-v2"
+# 统一从共享模块读取 embedding 配置（保证建库 / 检索 / 评测用同一模型）
+from embedding_utils import (
+    CHROMA_PATH,
+    COLLECTION_NAME,
+    EMBEDDING_MODEL,
+    get_client,
+    get_embedding_function,
 )
 
-# ------------------ 1. 智能文档加载器 ------------------
-file_path = "./Data_base/边车模式.txt"
+# ---------- 配置 ----------
+DEFAULT_DOC = "./Data_base/边车模式.txt"
 
-if not os.path.exists(file_path):
-    print(f"❌ 找不到文件: {file_path}")
-    exit(1)
+MAX_CHUNK_CHARS = 300   # 单片段最大字符数
+MIN_CHUNK_CHARS = 40    # 短于此长度的片段直接丢弃
+NOISE_KEYWORDS = ("回到顶部", "go to top", "阅读目录", "原文链接", "Content)")
 
-file_ext = os.path.splitext(file_path)[1].lower()
-text = ""
-if file_ext == ".txt":
-    with open(file_path, "r", encoding="utf-8") as f:
-        text = f.read()
-    print("📄 检测到 TXT 文件，使用文本读取器")
-elif file_ext == ".pdf":
-    from pypdf import PdfReader
-    reader = PdfReader(file_path)
-    for page in reader.pages:
-        text += page.extract_text()
-    print("📄 检测到 PDF 文件，使用 PDF 解析器")
-else:
-    print(f"❌ 暂不支持的文件格式: {file_ext}")
-    exit(1)
+# 一级标题：中文数字顿号（一、）或阿拉伯数字加点（1.）
+SECTION_PATTERN = re.compile(r"^(?:[一二三四五六七八九十]+、|\d+\.\s*)")
 
-print(f"✅ 读取原始文本，长度 {len(text)} 字符")
 
-# ------------------ 2. 章节聚合切分（与之前相同） ------------------
-lines = text.split('\n')
-section_indices = []
+# ---------- 1. 文档加载 ----------
+def load_text(file_path: str) -> str:
+    ext = os.path.splitext(file_path)[1].lower()
+    if ext == ".txt":
+        with open(file_path, "r", encoding="utf-8") as f:
+            return f.read()
+    if ext == ".pdf":
+        from pypdf import PdfReader
 
-for idx, line in enumerate(lines):
-    stripped = line.strip()
-    if re.match(r'^[一二三四五六七八九十]、', stripped) or re.match(r'^\d+\.\s*', stripped):
-        section_indices.append(idx)
+        reader = PdfReader(file_path)
+        return "".join(page.extract_text() or "" for page in reader.pages)
+    raise ValueError(f"暂不支持的文件格式: {ext}")
 
-if not section_indices:
-    print("⚠️ 未检测到一级标题，使用默认逐句切分")
-    raw_lines = text.split('\n')
-    merged_lines = []
-    i = 0
-    while i < len(raw_lines):
-        line = raw_lines[i].strip()
-        if not line:
-            i += 1
+
+# ---------- 2. 文本清洗 ----------
+def clean_text(text: str) -> str:
+    """去除网页噪声行与空白行。"""
+    kept = []
+    for line in text.split("\n"):
+        s = line.strip()
+        if not s:
             continue
-        if (line.endswith('：') or line.endswith(':')) and i + 1 < len(raw_lines):
-            next_line = raw_lines[i + 1].strip()
-            if any(next_line.startswith(kw) for kw in ["python", "pip", "conda", "git", "http", "import"]):
-                line = line + next_line
-                i += 1
-        merged_lines.append(line)
-        i += 1
-    chunks = []
-    for line in merged_lines:
-        if any(kw in line for kw in ["pip ", "import ", "http", "=", "-m ", "conda"]):
-            chunks.append(line)
+        if any(kw in s for kw in NOISE_KEYWORDS):
+            continue
+        kept.append(s)
+    return "\n".join(kept)
+
+
+# ---------- 3. 章节切分 ----------
+def split_sections(text: str):
+    """按一级标题切分为 [(标题, 正文), ...]。
+
+    原文开头的"目录区"会被切成若干只有标题、没有正文的条目，
+    这些条目在 chunk_section 中因正文为空而返回空列表，天然被过滤。
+    """
+    lines = text.split("\n")
+    sections, cur_title, cur_body = [], None, []
+
+    for line in lines:
+        if SECTION_PATTERN.match(line) and len(line) < 40:
+            if cur_title is not None:
+                sections.append((cur_title, "\n".join(cur_body).strip()))
+            cur_title, cur_body = line, []
         else:
-            sentences = re.split(r'(?<=[。！？])', line)
-            for sent in sentences:
-                if sent.strip():
-                    chunks.append(sent.strip())
-else:
-    section_indices.append(len(lines))
+            cur_body.append(line)
+
+    if cur_title is not None:
+        sections.append((cur_title, "\n".join(cur_body).strip()))
+    return sections
+
+
+# ---------- 4. 句子级细切分 ----------
+def chunk_section(title: str, body: str):
+    """把章节正文按句子边界切分为不超过 MAX_CHUNK_CHARS 的片段。
+
+    每个片段都带章节标题前缀，保证脱离上下文后仍可辨识主题。
+    """
+    if not body:
+        return []
+
+    body = re.sub(r"\s+", " ", body).strip()
+    sentences = [s for s in re.split(r"(?<=[。！？；])", body) if s.strip()]
+
+    if len(sentences) <= 1 or len(body) <= MAX_CHUNK_CHARS:
+        return [f"{title}：{body}"]
+
+    chunks, buf = [], ""
+    for sent in sentences:
+        if len(buf) + len(sent) > MAX_CHUNK_CHARS and buf:
+            chunks.append(buf.strip())
+            buf = sent
+        else:
+            buf += sent
+    if buf.strip():
+        chunks.append(buf.strip())
+
+    # 首片段带完整标题，其余带括号标题，保留主题上下文
+    return [f"{title}：{c}" if i == 0 else f"（{title}）{c}" for i, c in enumerate(chunks)]
+
+
+# ---------- 5. 组装 ----------
+def build_chunks(text: str):
     chunks = []
-    for i in range(len(section_indices) - 1):
-        start = section_indices[i]
-        end = section_indices[i+1]
-        section_text = "\n".join(lines[start:end]).strip()
-        if section_text:
-            print(f"章节 {i+1}: {section_text[:300]}...")
-            if len(section_text) > 2000:
-                sub_sentences = re.split(r'(?<=[。！？])', section_text)
-                for sub in sub_sentences:
-                    if sub.strip():
-                        chunks.append(sub.strip())
-            else:
-                chunks.append(section_text)
+    for title, body in split_sections(text):
+        chunks.extend(chunk_section(title, body))
+    return [c for c in chunks if len(c) >= MIN_CHUNK_CHARS]
 
-print(f"✅ 切分为 {len(chunks)} 个片段")
-for i, chunk in enumerate(chunks[:5]):
-    print(f"第{i+1}个片段（前200字）：\n{chunk[:200]}\n---")
 
-# ------------------ 3. 初始化 Chroma 客户端（使用 SentenceTransformer） ------------------
-client = chromadb.PersistentClient(path="./chroma_pure_db")
+# ---------- 6. 主流程 ----------
+def main(file_path: str):
+    if not os.path.exists(file_path):
+        print(f"❌ 找不到文件: {file_path}")
+        sys.exit(1)
 
-existing_collections = client.list_collections()
-if "rag_demo" in [col.name for col in existing_collections]:
-    client.delete_collection("rag_demo")
+    text = load_text(file_path)
+    print(f"📄 读取文件: {file_path}（{len(text)} 字符）")
 
-collection = client.create_collection(
-    name="rag_demo",
-    embedding_function=embedding_fn
-)
+    chunks = build_chunks(clean_text(text))
+    print(f"✅ 清洗 + 切分完成，得到 {len(chunks)} 个有效片段")
 
-# ------------------ 4. 添加文档 ------------------
-ids = [str(i) for i in range(len(chunks))]
-collection.add(
-    documents=chunks,
-    ids=ids
-)
-print(f"✅ 已存入 {len(chunks)} 个文档到 Chroma (使用 all-MiniLM-L6-v2)")
+    # 重建集合（先删后建，保证与当前切分策略一致）
+    client = get_client()
+    if COLLECTION_NAME in [c.name for c in client.list_collections()]:
+        client.delete_collection(COLLECTION_NAME)
 
-# ------------------ 5. 检索测试 ------------------
-query = "边车模式的注意事项有哪些？"
-results = collection.query(
-    query_texts=[query],
-    n_results=2
-)
+    collection = client.create_collection(
+        name=COLLECTION_NAME, embedding_function=get_embedding_function()
+    )
+    collection.add(documents=chunks, ids=[str(i) for i in range(len(chunks))])
+    print(f"✅ 已写入向量库「{COLLECTION_NAME}」（embedding: {EMBEDDING_MODEL}）")
 
-print("\n🔍 检索结果（真实语义嵌入）：")
-if results['documents'] and results['documents'][0]:
-    for i, (doc, dist) in enumerate(zip(results['documents'][0], results['distances'][0])):
-        print(f"\n--- 片段 {i+1} (距离: {dist:.4f}) ---")
-        print(doc)
-else:
-    print("未检索到任何结果")
+    for chunk in chunks[:3]:
+        print(f"   · [{len(chunk):>4} 字符] {chunk[:70]}...")
+
+    print("\n提示：运行 `python evaluate_retrieval.py` 查看检索质量指标。")
+
+
+if __name__ == "__main__":
+    doc = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_DOC
+    main(doc)

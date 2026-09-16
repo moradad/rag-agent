@@ -22,17 +22,13 @@ import sys
 import tempfile
 from typing import List, TypedDict
 
-# 优先使用本地缓存的模型，避免每次启动联网去 HuggingFace 校验
-# （all-MiniLM-L6-v2 无 adapter_config.json，联网校验会超时卡住）
-os.environ.setdefault("HF_HUB_OFFLINE", "1")
-os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-
-import chromadb
-from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 from dotenv import load_dotenv
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, StateGraph
 from openai import OpenAI
+
+# embedding 配置与向量库连接统一由共享模块管理
+from embedding_utils import get_collection
 
 load_dotenv()
 
@@ -43,15 +39,7 @@ if not DEEPSEEK_API_KEY:
 
 client_openai = OpenAI(api_key=DEEPSEEK_API_KEY, base_url="https://api.deepseek.com/v1")
 
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
-CHROMA_PATH = os.getenv("CHROMA_PATH", "./chroma_pure_db")
-COLLECTION_NAME = os.getenv("COLLECTION_NAME", "rag_demo")
-
-# 与 retriever_pure.py 使用相同的 embedding 函数
-embedding_fn = SentenceTransformerEmbeddingFunction(model_name=EMBEDDING_MODEL)
-
-client_chroma = chromadb.PersistentClient(path=CHROMA_PATH)
-collection = client_chroma.get_collection(COLLECTION_NAME, embedding_function=embedding_fn)
+collection = get_collection()
 
 
 def search_context(query: str, k: int = 10) -> List[str]:

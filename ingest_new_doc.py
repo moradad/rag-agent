@@ -9,28 +9,11 @@ import re
 import sys
 import time
 
-# 优先使用本地缓存的模型，避免每次启动联网去 HuggingFace 校验
-os.environ.setdefault("HF_HUB_OFFLINE", "1")
-os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+from embedding_utils import get_or_create_collection
 
-import chromadb
-from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
-
-# ---------- 配置 ----------
-EMBEDDING_MODEL = "all-MiniLM-L6-v2"
-CHROMA_PATH = "./chroma_pure_db"
-COLLECTION_NAME = "rag_demo"
-
-# 使用与 retriever_pure.py 相同的真实语义嵌入
-embedding_fn = SentenceTransformerEmbeddingFunction(model_name=EMBEDDING_MODEL)
-
-client = chromadb.PersistentClient(path=CHROMA_PATH)
-try:
-    collection = client.get_collection(COLLECTION_NAME, embedding_function=embedding_fn)
-    print("✅ 连接到已有集合，准备增量添加...")
-except Exception:
-    collection = client.create_collection(COLLECTION_NAME, embedding_function=embedding_fn)
-    print("🆕 集合不存在，已新建。")
+# 连接（或新建）向量库；embedding 配置统一由 embedding_utils 管理
+collection = get_or_create_collection()
+print(f"✅ 已连接向量库，当前片段数：{collection.count()}")
 
 
 def chunk_text(text: str):
