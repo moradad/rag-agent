@@ -19,6 +19,11 @@
   3. calculator            — 安全数学计算（字符白名单，禁用内置函数）
   4. get_current_time      — 获取当前日期时间
 
+安全机制（Human-in-the-loop）：
+  代码执行工具会先做风险模式扫描（文件删除/写入、系统命令、网络请求）。
+  命中风险时通过 LangGraph `interrupt()` 暂停图执行，等待人工确认后才继续；
+  人工拒绝则中止操作。恢复方式为 `Command(resume=<答复>)`。
+
 用法:
     python agent_react.py          # 启动 Gradio 交互界面
 """
@@ -37,6 +42,7 @@ from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
+from langgraph.types import Command, interrupt
 
 from embedding_utils import get_collection
 
@@ -70,15 +76,55 @@ def search_knowledge_base(query: str) -> str:
     return "\n\n---\n\n".join(f"[片段{i + 1}] {d}" for i, d in enumerate(docs))
 
 
+# ---------- 危险操作检测（Human-in-the-loop 触发条件） ----------
+DANGEROUS_PATTERNS = [
+    (r"\bos\.(remove|unlink|rmdir|removedirs)\b|\bshutil\.rmtree\b", "删除文件或目录"),
+    (r"\bopen\s*\([^)]*['\"][wa]", "以写/追加模式打开文件"),
+    (r"\bsubprocess\b|\bos\.system\b|\bos\.popen\b", "执行系统命令"),
+    (r"\bsocket\b|\brequests\b|\burllib\b|\bhttpx\b", "发起网络请求"),
+]
+
+APPROVE_WORDS = {"y", "yes", "true", "ok", "确认", "是", "同意", "继续", "执行"}
+
+
+def detect_risks(code: str):
+    """返回代码中命中的风险类别列表；为空表示未检测到风险。"""
+    return [desc for pattern, desc in DANGEROUS_PATTERNS if re.search(pattern, code)]
+
+
+def is_approved(decision) -> bool:
+    """判断人工审批结果是否放行。"""
+    if isinstance(decision, bool):
+        return decision
+    return str(decision).strip().lower() in APPROVE_WORDS
+
+
 @tool
 def execute_python_code(code: str) -> str:
     """执行一段 Python 代码并返回其标准输出。
 
-    适用于需要实际运行代码才能得到结果的场景（数据计算、字符串处理、文件操作等）。
+    适用于需要实际运行代码才能得到结果的场景（数据计算、字符串处理等）。
     代码中的 print() 输出会被返回。执行环境为独立子进程，超时 5 秒强制终止。
+
+    注意：若代码涉及文件写入/删除、系统命令、网络请求等敏感操作，会先暂停并请求用户确认。
     """
     if len(code) > MAX_CODE_CHARS:
         return f"代码过长（超过 {MAX_CODE_CHARS} 字符），请精简后重试。"
+
+    # Human-in-the-loop：命中风险模式则中断执行，等待人工确认后再继续
+    risks = detect_risks(code)
+    if risks:
+        decision = interrupt(
+            {
+                "action": "execute_python_code",
+                "risk": "、".join(risks),
+                "code": code,
+                "question": f"检测到潜在风险操作（{'、'.join(risks)}），是否仍要执行？",
+            }
+        )
+        if not is_approved(decision):
+            return "用户已拒绝执行该代码，操作中止。"
+
     try:
         with tempfile.TemporaryDirectory() as tmpdir:
             script_path = os.path.join(tmpdir, "temp_script.py")
@@ -195,7 +241,22 @@ if __name__ == "__main__":
 
     def chat(message, history, request: gr.Request):
         config = {"configurable": {"thread_id": request.session_hash}}
-        result = graph.invoke({"messages": [("user", message)]}, config=config)
+
+        # 若上一轮触发了 Human-in-the-loop 中断，本次输入作为「审批答复」恢复执行
+        if graph.get_state(config).next:
+            result = graph.invoke(Command(resume=message), config=config)
+        else:
+            result = graph.invoke({"messages": [("user", message)]}, config=config)
+
+        # 命中风险操作 -> 暂停并请求人工确认
+        if "__interrupt__" in result:
+            info = result["__interrupt__"][0].value
+            return (
+                "⚠️ **需要人工确认**\n\n"
+                f"{info.get('question', '检测到风险操作')}\n\n"
+                f"```python\n{info.get('code', '')}\n```\n\n"
+                "请回复「确认」继续执行，回复其他内容则中止。"
+            )
 
         answer = result["messages"][-1].content
         trace = extract_tool_trace(result["messages"])

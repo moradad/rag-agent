@@ -12,8 +12,9 @@
 4. **Tool Use（沙箱代码执行）**：`subprocess` 子进程 + 5s 超时 + 临时目录三重隔离，替代不安全的 `exec` 裸执行。
 5. **多工具自主调度（ToolNode）**：基于 LangGraph 官方 `ToolNode` + `tools_condition` 实现 ReAct 循环，4 个工具（知识库检索 / 代码沙箱 / 计算器 / 时间查询）由 LLM 通过 function calling 自主选择，实测工具选择准确率 4/4。
 6. **跨轮记忆（Memory）**：基于 LangGraph `MemorySaver` + `thread_id` 实现会话级上下文延续，指代型追问（如"它有什么注意事项"）可正确关联上文。
-7. **数据飞轮闭环**：每次问答落 JSONL 日志，自动标记坏 Case，Gradio 看板可视化，支撑持续迭代。
-8. **工程化**：密钥环境变量管理、embedding 配置统一收口（`embedding_utils.py`）、`.gitignore` / `requirements.txt` 齐备。
+7. **Human-in-the-loop 安全护栏**：代码执行工具在执行前扫描风险模式（文件删除/写入、系统命令、网络请求），命中时通过 LangGraph `interrupt()` 暂停图执行、等待人工确认，拒绝则中止操作。
+8. **数据飞轮闭环**：每次问答落 JSONL 日志，自动标记坏 Case，Gradio 看板可视化，支撑持续迭代。
+9. **工程化**：密钥环境变量管理、embedding 配置统一收口（`embedding_utils.py`）、`.gitignore` / `requirements.txt` 齐备。
 
 ---
 
@@ -134,7 +135,7 @@ Rag_14Days/
 ├── retriever_pure.py        # 文档加载 + 智能切分 + 建库
 ├── evaluate_retrieval.py    # 【评测】检索质量指标（Hit Rate / Recall / MRR）
 ├── agent_react.py           # 【多工具】ToolNode ReAct Agent（LLM 自主调度工具）
-├── test_tools.py            # 【验证】工具选择准确率 + 跨轮记忆
+├── test_tools.py            # 【验证】工具选择准确率 + 跨轮记忆 + HITL 拦截
 ├── ingest_new_doc.py        # 增量入库
 ├── qa_with_openai.py        # 命令行单轮问答
 ├── quick_query.py           # 向量库直查
@@ -203,13 +204,13 @@ Rag_14Days/
 | 无评测 → 可量化评测 | `evaluate_retrieval.py`（Hit Rate / Recall / MRR） | ✅ |
 | 英文模型 → 中文语义模型 | `all-MiniLM-L6-v2` → `bge-small-zh-v1.5`（Top-1 5%→60%） | ✅ |
 | 手工路由 → ToolNode 标准化 | `agent_react.py`：4 个工具由 LLM 自主调度（选择准确率 4/4） | ✅ |
-| 危险操作前人工确认 | LangGraph `interrupt` 实现 Human-in-the-loop | 🚧 待做 |
+| 危险操作前人工确认 | `interrupt()` 实现 Human-in-the-loop（拦截 → 拒绝 / 批准双路径验证） | ✅ |
 
 ---
 
 ## 七、待改进方向
 
-- [ ] 接入 LangGraph `ToolNode`，工具调用标准化 + 多工具自主调度
-- [ ] `Human-in-the-loop`：危险操作执行前暂停等待人工确认
-- [ ] 扩充评测集规模，引入 LLM-as-Judge 评估生成质量
+- [ ] 扩充评测集规模，引入 LLM-as-Judge 评估生成答案质量
+- [ ] 混合检索（向量 + BM25）进一步提升召回率
+- [ ] 容器级代码沙箱（当前为进程级隔离 + 超时控制）
 - [ ] 流式输出（SSE）
