@@ -1,0 +1,8 @@
+chromadb
+langgraph
+langchain-core
+openai
+sentence-transformers
+python-dotenv
+gradio
+pypdf
