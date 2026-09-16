@@ -1,0 +1,221 @@
+# -*- coding: utf-8 -*-
+"""多工具 ReAct Agent —— LangGraph ToolNode 标准化实现
+
+与 agent_langgraph.py 的分工：
+
+  | 文件 | 编排方式 | 定位 |
+  |---|---|---|
+  | agent_langgraph.py | 手工 StateGraph + 正则意图分类 + 条件路由 | 理解 Agent 底层原理 |
+  | agent_react.py     | ToolNode + tools_condition，LLM 自主选工具 | 工程最佳实践 |
+
+本文件采用 LangGraph 官方推荐的 ReAct 模式：把工具交给 LLM 通过 function calling
+自主决策，而非人工编写路由规则。Agent 循环：
+
+    agent ──(有 tool_calls?)──> tools ──> agent ──> ... ──> END
+
+可用工具：
+  1. search_knowledge_base — 本地知识库向量检索
+  2. execute_python_code   — 沙箱执行 Python 代码（子进程 + 超时 + 临时目录隔离）
+  3. calculator            — 安全数学计算（字符白名单，禁用内置函数）
+  4. get_current_time      — 获取当前日期时间
+
+用法:
+    python agent_react.py          # 启动 Gradio 交互界面
+"""
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from datetime import datetime
+
+from dotenv import load_dotenv
+from langchain_core.messages import SystemMessage
+from langchain_core.tools import tool
+from langchain_openai import ChatOpenAI
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.prebuilt import ToolNode, tools_condition
+
+from embedding_utils import get_collection
+
+load_dotenv()
+
+# ---------- 配置 ----------
+DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
+if not DEEPSEEK_API_KEY:
+    raise RuntimeError("未检测到 DEEPSEEK_API_KEY，请在 .env 文件中配置")
+
+MODEL_NAME = os.getenv("LLM_MODEL", "deepseek-chat")
+CODE_TIMEOUT = 5        # 代码执行超时（秒）
+MAX_CODE_CHARS = 800    # 单次执行代码长度上限
+
+collection = get_collection()
+
+# ---------- 工具定义 ----------
+
+
+@tool
+def search_knowledge_base(query: str) -> str:
+    """在本地知识库中检索相关资料。
+
+    当用户询问概念定义、技术原理、架构模式、注意事项等可能收录在知识库中的内容时，
+    优先调用本工具；不要凭记忆直接作答。
+    """
+    results = collection.query(query_texts=[query], n_results=5)
+    docs = results.get("documents", [[]])[0]
+    if not docs:
+        return "知识库中未检索到相关内容。"
+    return "\n\n---\n\n".join(f"[片段{i + 1}] {d}" for i, d in enumerate(docs))
+
+
+@tool
+def execute_python_code(code: str) -> str:
+    """执行一段 Python 代码并返回其标准输出。
+
+    适用于需要实际运行代码才能得到结果的场景（数据计算、字符串处理、文件操作等）。
+    代码中的 print() 输出会被返回。执行环境为独立子进程，超时 5 秒强制终止。
+    """
+    if len(code) > MAX_CODE_CHARS:
+        return f"代码过长（超过 {MAX_CODE_CHARS} 字符），请精简后重试。"
+    try:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            script_path = os.path.join(tmpdir, "temp_script.py")
+            with open(script_path, "w", encoding="utf-8") as f:
+                f.write(code)
+            proc = subprocess.run(
+                [sys.executable, script_path],
+                capture_output=True,
+                text=True,
+                timeout=CODE_TIMEOUT,
+                cwd=tmpdir,
+            )
+        out = (proc.stdout or "").strip()
+        if proc.returncode != 0:
+            return f"执行失败 (exit code {proc.returncode})：\n{proc.stderr.strip()}"
+        return out or "执行成功，但没有任何输出。"
+    except subprocess.TimeoutExpired:
+        return f"执行超时（超过 {CODE_TIMEOUT} 秒），已强制终止。"
+    except Exception as e:
+        return f"执行异常：{e}"
+
+
+@tool
+def calculator(expression: str) -> str:
+    """计算一个数学表达式，例如 "2 + 3 * 4"、"2**10"、"15 % 4"。
+
+    仅支持数字与 + - * / % ** ( ) 运算符。简单算术请优先用本工具，比执行完整
+    Python 代码更轻量。
+    """
+    expr = expression.strip()
+    if not re.fullmatch(r"[\d\s+\-*/%().]+", expr):
+        return "表达式含不支持的字符，仅允许数字与 + - * / % ( ) 。"
+    try:
+        # 字符白名单 + 清空内置函数，避免任意代码执行
+        result = eval(expr, {"__builtins__": {}}, {})  # noqa: S307
+        return f"{expr} = {result}"
+    except Exception as e:
+        return f"计算失败：{e}"
+
+
+@tool
+def get_current_time() -> str:
+    """获取当前的日期与时间。当问题涉及"现在""今天""当前时间"等时间信息时调用。"""
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S (%A)")
+
+
+TOOLS = [search_knowledge_base, execute_python_code, calculator, get_current_time]
+
+# ---------- LLM ----------
+llm = ChatOpenAI(
+    model=MODEL_NAME,
+    api_key=DEEPSEEK_API_KEY,
+    base_url="https://api.deepseek.com/v1",
+    temperature=0.2,
+)
+llm_with_tools = llm.bind_tools(TOOLS)
+
+SYSTEM_PROMPT = """你是一个严谨的技术助手，可以调用工具来回答问题。
+
+可用工具：
+- search_knowledge_base：检索本地知识库（回答概念、原理、架构类问题时优先使用）
+- execute_python_code：执行 Python 代码（需要实际运算、数据处理时使用）
+- calculator：简单数学计算
+- get_current_time：获取当前日期时间
+
+工作原则：
+1. 涉及知识库内容的问题，必须先检索再回答，不要凭记忆编造。
+2. 若首次检索结果不足，可以换一个更具体的查询词再检索一次。
+3. 最终回答必须基于工具返回的真实结果；信息不足时请明确指出，不要强行作答。
+"""
+
+
+# ---------- 图构建 ----------
+def call_model(state: MessagesState):
+    """Agent 节点：把对话历史交给 LLM，由它决定是否调用工具。"""
+    messages = [SystemMessage(content=SYSTEM_PROMPT)] + state["messages"]
+    return {"messages": [llm_with_tools.invoke(messages)]}
+
+
+def build_graph():
+    """构建 ReAct 循环：agent -> tools -> agent -> ... -> END"""
+    builder = StateGraph(MessagesState)
+    builder.add_node("agent", call_model)
+    builder.add_node("tools", ToolNode(TOOLS))
+
+    builder.add_edge(START, "agent")
+    # tools_condition：LLM 回复中含 tool_calls 则路由到 tools，否则结束
+    builder.add_conditional_edges("agent", tools_condition)
+    builder.add_edge("tools", "agent")
+
+    # Memory：按 thread_id 隔离会话，实现跨轮记忆
+    return builder.compile(checkpointer=MemorySaver())
+
+
+graph = build_graph()
+
+
+def extract_tool_trace(messages):
+    """提取本轮对话中 Agent 调用过的工具链，用于展示决策过程。"""
+    trace = []
+    for msg in messages:
+        for call in getattr(msg, "tool_calls", None) or []:
+            args = call.get("args", {})
+            brief = ", ".join(f"{k}={str(v)[:40]}" for k, v in args.items())
+            trace.append(f"{call['name']}({brief})")
+    return trace
+
+
+# ---------- Web 界面 ----------
+if __name__ == "__main__":
+    import gradio as gr
+
+    from logger_utils import log_interaction
+
+    def chat(message, history, request: gr.Request):
+        config = {"configurable": {"thread_id": request.session_hash}}
+        result = graph.invoke({"messages": [("user", message)]}, config=config)
+
+        answer = result["messages"][-1].content
+        trace = extract_tool_trace(result["messages"])
+
+        log_interaction(
+            {
+                "question": message,
+                "answer": answer,
+                "route": "react_tools",
+                "tool_calls": trace,
+                "answer_length": len(answer),
+            }
+        )
+
+        if trace:
+            answer += "\n\n---\n🔧 **工具调用链**：" + " → ".join(f"`{t}`" for t in trace)
+        return answer
+
+    gr.ChatInterface(
+        fn=chat,
+        title="多工具 ReAct Agent（LangGraph ToolNode）",
+        description="LLM 自主调度工具：知识库检索 / 代码执行 / 计算器 / 时间查询",
+    ).launch(share=False)

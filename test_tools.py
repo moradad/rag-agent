@@ -1,0 +1,87 @@
+# -*- coding: utf-8 -*-
+"""多工具 ReAct Agent 验证脚本
+
+验证两件事：
+  1. 工具选择准确率：LLM 能否针对不同类型问题自主选对工具
+  2. 跨轮记忆：同一会话内，指代型追问（"它的注意事项呢"）能否正确关联上文
+
+用法:
+    python test_tools.py
+"""
+
+import os
+import sys
+
+from embedding_utils import get_collection  # noqa: F401  (确保依赖与配置一致)
+
+# ---------- 用例：问题 -> 期望被调用的工具 ----------
+CASES = [
+    ("边车模式的注意事项有哪些？", "search_knowledge_base"),
+    ("123 * 456 等于多少？", "calculator"),
+    ("现在几点了？", "get_current_time"),
+    ("用 Python 计算 1 到 100 的和", "execute_python_code"),
+]
+
+# ---------- 跨轮记忆用例：(第一轮, 第二轮追问) ----------
+MEMORY_CASE = ("边车模式是什么？", "它有什么注意事项？")
+
+
+def run_tool_selection(agent) -> int:
+    print("=" * 62)
+    print("测试一：工具选择准确率")
+    print("=" * 62)
+    ok = 0
+    for question, expected in CASES:
+        config = {"configurable": {"thread_id": f"tool-test-{abs(hash(question))}"}}
+        result = agent.graph.invoke({"messages": [("user", question)]}, config=config)
+        trace = agent.extract_tool_trace(result["messages"])
+        hit = any(expected in t for t in trace)
+        ok += hit
+        print(f"\n问: {question}")
+        print(f"  期望工具: {expected}")
+        print(f"  实际调用: {' → '.join(trace) if trace else '(无工具)'}   {'✅' if hit else '❌'}")
+    print(f"\n工具选择准确率: {ok}/{len(CASES)}")
+    return ok
+
+
+def run_memory(agent) -> bool:
+    print("\n" + "=" * 62)
+    print("测试二：跨轮记忆（指代型追问）")
+    print("=" * 62)
+    config = {"configurable": {"thread_id": "memory-test-session"}}
+
+    r1 = agent.graph.invoke({"messages": [("user", MEMORY_CASE[0])]}, config=config)
+    a1 = r1["messages"][-1].content
+    print(f"\n第 1 轮 问: {MEMORY_CASE[0]}")
+    print(f"        答: {a1[:120].replace(chr(10), ' ')}...")
+
+    r2 = agent.graph.invoke({"messages": [("user", MEMORY_CASE[1])]}, config=config)
+    a2 = r2["messages"][-1].content
+    trace2 = agent.extract_tool_trace(r2["messages"])
+    print(f"\n第 2 轮 问: {MEMORY_CASE[1]}   （用「它」指代上文）")
+    print(f"        工具链: {' → '.join(trace2) if trace2 else '(无)'}")
+    print(f"        答: {a2[:120].replace(chr(10), ' ')}...")
+
+    # 判据：第二轮回答中应出现"边车"或"Sidecar"，说明 Agent 理解了指代
+    remembered = ("边车" in a2) or ("Sidecar" in a2) or ("sidecar" in a2)
+    print(f"\n跨轮记忆生效: {'✅ 是（正确理解指代）' if remembered else '❌ 否'}")
+    return remembered
+
+
+def main():
+    try:
+        import agent_react as agent
+    except ImportError as e:
+        print(f"❌ 无法导入 agent_react：{e}")
+        sys.exit(1)
+
+    tool_ok = run_tool_selection(agent)
+    memory_ok = run_memory(agent)
+
+    print("\n" + "=" * 62)
+    print(f"汇总：工具选择 {tool_ok}/{len(CASES)}，跨轮记忆 {'通过' if memory_ok else '未通过'}")
+    print("=" * 62)
+
+
+if __name__ == "__main__":
+    main()

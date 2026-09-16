@@ -10,9 +10,10 @@
 2. **数据驱动的三轮优化**：由评测发现「向量检索效果竟低于随机检索」，定位到切分噪声与模型语言不匹配两大根因，**Top-1 命中率从 5% 提升至 60%，MRR 从 0.104 提升至 0.762**。
 3. **ReAct 式自我纠错检索**：检索后先做「信息充分性检查」，不足时自动调用 LLM 改写查询词重新检索，并以 `current_query != 原问题` 作为边界条件防止死循环。
 4. **Tool Use（沙箱代码执行）**：`subprocess` 子进程 + 5s 超时 + 临时目录三重隔离，替代不安全的 `exec` 裸执行。
-5. **跨轮记忆（Memory）**：基于 LangGraph `MemorySaver` + `thread_id` 实现会话级上下文延续。
-6. **数据飞轮闭环**：每次问答落 JSONL 日志，自动标记坏 Case，Gradio 看板可视化，支撑持续迭代。
-7. **工程化**：密钥环境变量管理、embedding 配置统一收口（`embedding_utils.py`）、`.gitignore` / `requirements.txt` 齐备。
+5. **多工具自主调度（ToolNode）**：基于 LangGraph 官方 `ToolNode` + `tools_condition` 实现 ReAct 循环，4 个工具（知识库检索 / 代码沙箱 / 计算器 / 时间查询）由 LLM 通过 function calling 自主选择，实测工具选择准确率 4/4。
+6. **跨轮记忆（Memory）**：基于 LangGraph `MemorySaver` + `thread_id` 实现会话级上下文延续，指代型追问（如"它有什么注意事项"）可正确关联上文。
+7. **数据飞轮闭环**：每次问答落 JSONL 日志，自动标记坏 Case，Gradio 看板可视化，支撑持续迭代。
+8. **工程化**：密钥环境变量管理、embedding 配置统一收口（`embedding_utils.py`）、`.gitignore` / `requirements.txt` 齐备。
 
 ---
 
@@ -50,6 +51,15 @@ flowchart LR
 | `check_sufficiency` | 信息充分性判断，不足则改写查询 | Planning + ReAct |
 | `execute_code` | 沙箱执行代码 | Tool Use |
 | `generate` | 基于上下文生成回答 | 生成 |
+
+### 两种 Agent 编排实现（对比）
+
+| 文件 | 编排方式 | 定位 |
+|---|---|---|
+| `agent_langgraph.py` | 手工 `StateGraph` + 正则意图分类 + 条件路由 | 掌握 Agent **底层原理**：状态流转、条件边、循环边界全部自己控制 |
+| `agent_react.py` | LangGraph 官方 `ToolNode` + `tools_condition` | 工程**最佳实践**：工具交给 LLM 通过 function calling 自主调度，扩展工具只需注册一行 |
+
+前者适合流程固定、需要精确可控的场景；后者适合工具种类多、需要 LLM 灵活决策的场景。两个实现共用同一套向量库与 embedding 配置。
 
 ---
 
@@ -95,8 +105,15 @@ python evaluate_retrieval.py    # 输出 Hit Rate@k / Recall@k / MRR 报告
 ### 6. 启动 Web 界面
 
 ```bash
-python agent_langgraph.py       # Gradio 交互界面
+python agent_langgraph.py       # 手工状态机版：意图分类 + ReAct 自我纠错
+python agent_react.py           # 多工具版：LLM 自主调度 4 个工具
 python dashboard.py             # 数据飞轮看板（可选）
+```
+
+### 7. 验证 Agent 能力
+
+```bash
+python test_tools.py            # 工具选择准确率 + 跨轮记忆验证
 ```
 
 ### 命令行工具
@@ -116,6 +133,8 @@ Rag_14Days/
 ├── embedding_utils.py       # 【共享】embedding 模型选择 + 向量库连接
 ├── retriever_pure.py        # 文档加载 + 智能切分 + 建库
 ├── evaluate_retrieval.py    # 【评测】检索质量指标（Hit Rate / Recall / MRR）
+├── agent_react.py           # 【多工具】ToolNode ReAct Agent（LLM 自主调度工具）
+├── test_tools.py            # 【验证】工具选择准确率 + 跨轮记忆
 ├── ingest_new_doc.py        # 增量入库
 ├── qa_with_openai.py        # 命令行单轮问答
 ├── quick_query.py           # 向量库直查
@@ -183,7 +202,7 @@ Rag_14Days/
 | 无记忆 → 跨轮记忆 | `MemorySaver` + `thread_id` | ✅ |
 | 无评测 → 可量化评测 | `evaluate_retrieval.py`（Hit Rate / Recall / MRR） | ✅ |
 | 英文模型 → 中文语义模型 | `all-MiniLM-L6-v2` → `bge-small-zh-v1.5`（Top-1 5%→60%） | ✅ |
-| 手工路由 → ToolNode 标准化 | 接入多个工具由 LLM 自主调度 | 🚧 进行中 |
+| 手工路由 → ToolNode 标准化 | `agent_react.py`：4 个工具由 LLM 自主调度（选择准确率 4/4） | ✅ |
 | 危险操作前人工确认 | LangGraph `interrupt` 实现 Human-in-the-loop | 🚧 待做 |
 
 ---

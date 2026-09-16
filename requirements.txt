@@ -1,6 +1,7 @@
 chromadb
 langgraph
 langchain-core
+langchain-openai
 openai
 sentence-transformers
 python-dotenv
