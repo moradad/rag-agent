@@ -292,6 +292,6 @@ if __name__ == "__main__":
     iface = gr.ChatInterface(
         fn=chat_with_agent,
         title="RAG Agent - 语义检索 + ReAct 自我纠错 + 跨轮记忆",
-        description="基于 all-MiniLM-L6-v2 真实语义检索 + LangGraph 状态机 + MemorySaver 跨轮记忆",
+        description="bge-small-zh 中文语义检索 + LangGraph 状态机 + MemorySaver 跨轮记忆",
     )
-    iface.launch(share=False)
+    iface.launch(share=False, server_port=int(os.getenv("AGENT_PORT", "7860")))

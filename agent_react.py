@@ -275,8 +275,9 @@ if __name__ == "__main__":
             answer += "\n\n---\n🔧 **工具调用链**：" + " → ".join(f"`{t}`" for t in trace)
         return answer
 
+    port = int(os.getenv("AGENT_PORT", "7862"))
     gr.ChatInterface(
         fn=chat,
         title="多工具 ReAct Agent（LangGraph ToolNode）",
         description="LLM 自主调度工具：知识库检索 / 代码执行 / 计算器 / 时间查询",
-    ).launch(share=False)
+    ).launch(share=False, server_port=port)

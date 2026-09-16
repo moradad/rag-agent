@@ -103,13 +103,17 @@ python retriever_pure.py ./Data_base/xxx.txt   # 指定文档
 python evaluate_retrieval.py    # 输出 Hit Rate@k / Recall@k / MRR 报告
 ```
 
-### 6. 启动 Web 界面
+### 6. 启动服务
 
-```bash
-python agent_langgraph.py       # 手工状态机版：意图分类 + ReAct 自我纠错
-python agent_react.py           # 多工具版：LLM 自主调度 4 个工具
-python dashboard.py             # 数据飞轮看板（可选）
-```
+各服务端口已错开，可同时运行：
+
+| 服务 | 启动命令 | 地址 | 说明 |
+|---|---|---|---|
+| **多工具 Agent** | `python agent_react.py` | http://127.0.0.1:7862 | LLM 自主调度 4 个工具（推荐入口） |
+| 手工状态机 Agent | `python agent_langgraph.py` | http://127.0.0.1:7860 | 意图分类 + ReAct 自我纠错 |
+| 数据飞轮看板 | `python dashboard.py` | http://127.0.0.1:7861 | 交互日志与坏 Case 可视化 |
+
+> 端口可用环境变量覆盖：`AGENT_PORT=8080 python agent_react.py`
 
 ### 7. 验证 Agent 能力
 
