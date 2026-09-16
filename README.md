@@ -128,6 +128,16 @@ python qa_with_openai.py        # 单轮 RAG 问答
 python quick_query.py           # 向量库直查
 ```
 
+### 容器化运行（可选）
+
+```bash
+cp .env.example .env            # 填入 DEEPSEEK_API_KEY
+docker compose up -d --build    # Agent :7862 / 看板 :7861
+docker compose down             # 停止（加 -v 同时删除向量库数据卷）
+```
+
+从单机 Demo 到生产级服务的完整演进方案（向量库选型、Embedding 服务化、缓存、消息队列、可观测性、成本控制）见 [`DEPLOYMENT.md`](./DEPLOYMENT.md)。
+
 ---
 
 ## 四、目录结构
@@ -148,6 +158,9 @@ Rag_14Days/
 ├── analyze_logs.py          # 日志统计分析
 ├── visualize_data.py        # 向量库数据预览
 ├── Data_base/               # 知识库源文档
+├── Dockerfile               # 服务镜像（依赖分层缓存 + 构建期预下载模型）
+├── docker-compose.yml       # 一键启动 Agent + 看板
+├── DEPLOYMENT.md            # 生产化部署方案设计（分层演进 / 设计取舍 / 成本控制）
 ├── requirements.txt
 ├── .env.example
 └── models/                  # 本地 embedding 模型（不入库）

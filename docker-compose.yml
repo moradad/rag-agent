@@ -1,0 +1,47 @@
+# 一键启动：Agent 服务 + 数据看板
+#
+# 使用前：
+#   1. 复制 .env.example 为 .env 并填入 DEEPSEEK_API_KEY（.env 不会进镜像）
+#   2. docker compose up -d --build
+#   3. 首次启动会自动建库（向量库挂在命名卷 chroma_data 上，容器重建不丢数据）
+#
+# 说明：两个服务复用同一镜像，仅启动命令不同，避免重复构建。
+
+services:
+  # ---------- 多工具 ReAct Agent（主服务） ----------
+  agent:
+    build: .
+    image: rag-agent:latest
+    container_name: rag-agent
+    command: python agent_react.py
+    ports:
+      - "7862:7862"
+    env_file:
+      - .env
+    environment:
+      AGENT_PORT: "7862"
+      # 模型已随镜像分发，运行时强制离线，避免联网校验导致启动卡住
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      CHROMA_PATH: "/app/chroma_pure_db"
+    volumes:
+      - chroma_data:/app/chroma_pure_db   # 向量库持久化
+      - ./logs:/app/logs                  # 交互日志（与看板共享）
+    restart: unless-stopped
+
+  # ---------- 数据飞轮看板 ----------
+  dashboard:
+    build: .
+    image: rag-agent:latest
+    container_name: rag-dashboard
+    command: python dashboard.py
+    ports:
+      - "7861:7861"
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      - agent
+    restart: unless-stopped
+
+volumes:
+  chroma_data:

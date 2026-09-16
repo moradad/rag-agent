@@ -1,0 +1,20 @@
+# 本地测试用 .gitignore；构建镜像时排除不该进镜像的内容
+.git/
+.gitignore
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 本地运行时数据与密钥（镜像内不使用；运行时通过 volume 挂载）
+chroma_pure_db/
+logs/
+.env
+eval_report.json
+
+# 大文件：构建期由 Dockerfile 重新下载，不打进构建上下文
+models/
+
+# 个人草稿与本地文档
+NEXT_WORK/
+环境搭建/
