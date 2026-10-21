@@ -1,0 +1,31 @@
+==============================
+【一键脚本（推荐）】建库与启动已拆开，日常不必重复建库
+
+双击 build_db.bat         -> 建库/刷新向量库（仅首次，或改了 Data_base 文档后）
+双击 start_agent.bat      -> 只启动多工具 Agent（http://127.0.0.1:7862）★日常用这个
+双击 start_dashboard.bat  -> 只启动数据飞轮看板（http://127.0.0.1:7861）
+
+注意：retriever_pure.py 内部是先删后建，所以不要每次启动都跑它。
+三个 bat 均为纯 ASCII 文本（无中文），不会出现乱码报错。
+==============================
+
+【手动命令】（若 bat 无法运行，请直接在终端逐行执行）
+cd F:\rag-agent
+
+# 建库（仅首次/改文档后执行）
+python retriever_pure.py
+
+# 多工具 ReAct Agent（LangGraph ToolNode）—— 推荐演示入口
+python agent_react.py
+#   → http://127.0.0.1:7862
+
+# RAG Agent - 语义检索 + ReAct 自我纠错 + 跨轮记忆
+python agent_langgraph.py
+#   → http://127.0.0.1:7860
+
+# 数据飞轮看板（交互日志与坏 Case）
+python dashboard.py
+#   → http://127.0.0.1:7861
+
+# 注意：本机依赖装在 E:\Tools\Python，若默认 python 命令不可用，请用完整路径：
+#   "E:\Tools\Python\python.exe" agent_react.py

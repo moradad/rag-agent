@@ -18,6 +18,20 @@
 
 ---
 
+## 界面预览
+
+> 截图待补。录制方法见 [`docs/demo-guide.md`](./docs/demo-guide.md)（含启动顺序、录屏工具、验证问题清单）；按顺序启动 `start_agent.bat` / `start_dashboard.bat` 后，把截图按下列文件名放入 `docs/images/`。
+
+| 能力 | 截图文件 |
+| --- | --- |
+| 知识库检索（核心） | `docs/images/01-retrieval.png` |
+| 多工具自主调度 | `docs/images/02-tool-calling.png` |
+| 跨轮记忆（Memory） | `docs/images/03-memory.png` |
+| 安全护栏（Human-in-the-loop） | `docs/images/04-hitl.png` |
+| 数据飞轮看板 | `docs/images/05-dashboard.png` |
+
+---
+
 ## 二、系统架构
 
 ```mermaid
@@ -45,26 +59,28 @@ flowchart LR
     G --> E([返回答案])
 ```
 
-| 节点 | 职责 | 对应 Agent 能力 |
-|---|---|---|
-| `classify_intent` | 意图分类（检索 / 代码执行） | Planning |
-| `retrieve` | 向量检索文档片段 | 检索 |
+| 节点                  | 职责              | 对应 Agent 能力      |
+| ------------------- | --------------- | ---------------- |
+| `classify_intent`   | 意图分类（检索 / 代码执行） | Planning         |
+| `retrieve`          | 向量检索文档片段        | 检索               |
 | `check_sufficiency` | 信息充分性判断，不足则改写查询 | Planning + ReAct |
-| `execute_code` | 沙箱执行代码 | Tool Use |
-| `generate` | 基于上下文生成回答 | 生成 |
+| `execute_code`      | 沙箱执行代码          | Tool Use         |
+| `generate`          | 基于上下文生成回答       | 生成               |
 
 ### 两种 Agent 编排实现（对比）
 
-| 文件 | 编排方式 | 定位 |
-|---|---|---|
-| `agent_langgraph.py` | 手工 `StateGraph` + 正则意图分类 + 条件路由 | 掌握 Agent **底层原理**：状态流转、条件边、循环边界全部自己控制 |
-| `agent_react.py` | LangGraph 官方 `ToolNode` + `tools_condition` | 工程**最佳实践**：工具交给 LLM 通过 function calling 自主调度，扩展工具只需注册一行 |
+| 文件                   | 编排方式                                        | 定位                                                      |
+| -------------------- | ------------------------------------------- | ------------------------------------------------------- |
+| `agent_langgraph.py` | 手工 `StateGraph` + 正则意图分类 + 条件路由             | 掌握 Agent **底层原理**：状态流转、条件边、循环边界全部自己控制                   |
+| `agent_react.py`     | LangGraph 官方 `ToolNode` + `tools_condition` | 工程**最佳实践**：工具交给 LLM 通过 function calling 自主调度，扩展工具只需注册一行 |
 
 前者适合流程固定、需要精确可控的场景；后者适合工具种类多、需要 LLM 灵活决策的场景。两个实现共用同一套向量库与 embedding 配置。
 
 ---
 
 ## 三、快速开始
+
+> **Windows 一键脚本**：根目录提供 `build_db.bat`（建库）、`start_agent.bat`（启动 Agent，7862）、`start_dashboard.bat`（启动看板，7861）。**建库与启动已分离**——日常只需双击 `start_agent.bat`，无需每次重复建库。
 
 ### 1. 安装依赖
 
@@ -92,6 +108,8 @@ python -c "from huggingface_hub import snapshot_download; snapshot_download('BAA
 
 ### 4. 建库（导入文档到向量库）
 
+> 仅首次、或 `Data_base/` 中文档变更后执行。该步骤会**先删除旧 collection 再重建**，因此**不要每次启动都跑**。
+
 ```bash
 python retriever_pure.py                       # 默认导入 Data_base/边车模式.txt
 python retriever_pure.py ./Data_base/xxx.txt   # 指定文档
@@ -107,11 +125,11 @@ python evaluate_retrieval.py    # 输出 Hit Rate@k / Recall@k / MRR 报告
 
 各服务端口已错开，可同时运行：
 
-| 服务 | 启动命令 | 地址 | 说明 |
-|---|---|---|---|
-| **多工具 Agent** | `python agent_react.py` | http://127.0.0.1:7862 | LLM 自主调度 4 个工具（推荐入口） |
-| 手工状态机 Agent | `python agent_langgraph.py` | http://127.0.0.1:7860 | 意图分类 + ReAct 自我纠错 |
-| 数据飞轮看板 | `python dashboard.py` | http://127.0.0.1:7861 | 交互日志与坏 Case 可视化 |
+| 服务            | 启动命令                        | 地址                      | 说明                   |
+| ------------- | --------------------------- | ----------------------- | -------------------- |
+| **多工具 Agent** | `python agent_react.py`     | <http://127.0.0.1:7862> | LLM 自主调度 4 个工具（推荐入口） |
+| 手工状态机 Agent   | `python agent_langgraph.py` | <http://127.0.0.1:7860> | 意图分类 + ReAct 自我纠错    |
+| 数据飞轮看板        | `python dashboard.py`       | <http://127.0.0.1:7861> | 交互日志与坏 Case 可视化      |
 
 > 端口可用环境变量覆盖：`AGENT_PORT=8080 python agent_react.py`
 
@@ -120,6 +138,16 @@ python evaluate_retrieval.py    # 输出 Hit Rate@k / Recall@k / MRR 报告
 ```bash
 python test_tools.py            # 工具选择准确率 + 跨轮记忆验证
 ```
+
+### 演示与录屏（面向面试）
+
+想给面试官 / 读者看真实效果，按 [`docs/demo-guide.md`](./docs/demo-guide.md) 录制 GIF。几个必问的验证问题（知识库主体是《边车模式》文档，以下均会命中）：
+
+- **知识库检索**：`什么是边车模式？` / `边车模式有哪些注意事项？`
+- **计算器**：`123 * 456 等于多少？`
+- **代码沙箱**：`用 Python 计算 1 到 100 的和`
+- **跨轮记忆**：先问 `边车模式是什么？`，再问 `它有什么注意事项？`（用"它"指代，验证 Memory）
+- **安全护栏 HITL**：`请用 Python 把字符串 'hello world' 写入当前目录下的 demo_hitl.txt 文件`（触发人工确认，演示完记得删生成的文件）
 
 ### 命令行工具
 
@@ -143,7 +171,7 @@ docker compose down             # 停止（加 -v 同时删除向量库数据卷
 ## 四、目录结构
 
 ```
-Rag_14Days/
+rag-agent/
 ├── agent_langgraph.py       # 核心 Agent（LangGraph 状态机 + Memory + 沙箱）
 ├── embedding_utils.py       # 【共享】embedding 模型选择 + 向量库连接
 ├── retriever_pure.py        # 文档加载 + 智能切分 + 建库
@@ -182,11 +210,11 @@ Rag_14Days/
 
 ### 5.2 三轮迭代结果
 
-| 迭代 | 关键改动 | Hit@1 | Hit@3 | Hit@5 | MRR |
-|---|---|---|---|---|---|
-| **v1** 初版 | `all-MiniLM-L6-v2` + 按章节粗切分 | 5.0% | 15.0% | 20.0% | 0.104 |
-| **v2** 切分优化 | 过滤目录噪声 + 句子级细切分 + 章节标题前缀 | 5.0% | 35.0% | 60.0% | 0.224 |
-| **v3** 中文模型 | 换用 `bge-small-zh-v1.5` | **60.0%** | **85.0%** | **100%** | **0.762** |
+| 迭代          | 关键改动                        | Hit@1     | Hit@3     | Hit@5    | MRR       |
+| ----------- | --------------------------- | --------- | --------- | -------- | --------- |
+| **v1** 初版   | `all-MiniLM-L6-v2` + 按章节粗切分 | 5.0%      | 15.0%     | 20.0%    | 0.104     |
+| **v2** 切分优化 | 过滤目录噪声 + 句子级细切分 + 章节标题前缀    | 5.0%      | 35.0%     | 60.0%    | 0.224     |
+| **v3** 中文模型 | 换用 `bge-small-zh-v1.5`      | **60.0%** | **85.0%** | **100%** | **0.762** |
 
 > 随机检索 baseline（Top-5）：v1 时 55.0%、v2 时 75.0% —— **v1/v2 的向量检索效果甚至不及随机检索**，这正是需要评测的原因。
 
@@ -212,16 +240,16 @@ Rag_14Days/
 
 ## 六、演进记录
 
-| 阶段 | 内容 | 状态 |
-|---|---|---|
-| 假嵌入 → 真实语义嵌入 | `MyDummyEmbedding` 全零向量 → 真实向量模型 | ✅ |
-| 单次检索 → ReAct 自我纠错 | 增加 `check_sufficiency` 节点自动改写查询 | ✅ |
-| `exec` 裸执行 → 沙箱 | `subprocess` + 超时 + 临时目录隔离 | ✅ |
-| 无记忆 → 跨轮记忆 | `MemorySaver` + `thread_id` | ✅ |
-| 无评测 → 可量化评测 | `evaluate_retrieval.py`（Hit Rate / Recall / MRR） | ✅ |
-| 英文模型 → 中文语义模型 | `all-MiniLM-L6-v2` → `bge-small-zh-v1.5`（Top-1 5%→60%） | ✅ |
-| 手工路由 → ToolNode 标准化 | `agent_react.py`：4 个工具由 LLM 自主调度（选择准确率 4/4） | ✅ |
-| 危险操作前人工确认 | `interrupt()` 实现 Human-in-the-loop（拦截 → 拒绝 / 批准双路径验证） | ✅ |
+| 阶段                  | 内容                                                     | 状态 |
+| ------------------- | ------------------------------------------------------ | -- |
+| 假嵌入 → 真实语义嵌入        | `MyDummyEmbedding` 全零向量 → 真实向量模型                       | ✅  |
+| 单次检索 → ReAct 自我纠错   | 增加 `check_sufficiency` 节点自动改写查询                        | ✅  |
+| `exec` 裸执行 → 沙箱     | `subprocess` + 超时 + 临时目录隔离                             | ✅  |
+| 无记忆 → 跨轮记忆          | `MemorySaver` + `thread_id`                            | ✅  |
+| 无评测 → 可量化评测         | `evaluate_retrieval.py`（Hit Rate / Recall / MRR）       | ✅  |
+| 英文模型 → 中文语义模型       | `all-MiniLM-L6-v2` → `bge-small-zh-v1.5`（Top-1 5%→60%） | ✅  |
+| 手工路由 → ToolNode 标准化 | `agent_react.py`：4 个工具由 LLM 自主调度（选择准确率 4/4）            | ✅  |
+| 危险操作前人工确认           | `interrupt()` 实现 Human-in-the-loop（拦截 → 拒绝 / 批准双路径验证）  | ✅  |
 
 ---
 
