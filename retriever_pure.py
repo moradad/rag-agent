@@ -200,6 +200,16 @@ def split_sections(text: str):
 
 
 # ---------- 4. 句子级细切分 ----------
+def _hard_split(text: str, max_chars: int):
+    """按字符窗口硬切超长片段。
+
+    句子级切分的盲区：技术文档里常有整段没有句号的内容（列表、参数表、表格化文本），
+    只按 [。！？；] 断句时这类"单句"会整段入库，出现远超 chunk_size 的片段，
+    相似度会被大量无关词稀释。
+    """
+    return [text[i:i + max_chars] for i in range(0, len(text), max_chars)]
+
+
 def chunk_section(title: str, body: str, max_chars: int = MAX_CHUNK_CHARS):
     """把章节正文按句子边界切分为不超过 max_chars 的片段。
 
@@ -211,24 +221,38 @@ def chunk_section(title: str, body: str, max_chars: int = MAX_CHUNK_CHARS):
     body = re.sub(r"\s+", " ", body).strip()
     sentences = [s for s in re.split(r"(?<=[。！？；])", body) if s.strip()]
     prefix = f"{title}：" if title else ""
+    # 给标题前缀留出预算，保证【最终片段长度】不超过 chunk_size，而不是正文不超、加前缀后超
+    budget = max(80, max_chars - len(prefix))
 
-    if len(sentences) <= 1 or len(body) <= max_chars:
-        return [f"{prefix}{body}"]
+    if len(sentences) <= 1 or len(body) <= budget:
+        raw_chunks = [body]
+    else:
+        raw_chunks, buf = [], ""
+        for sent in sentences:
+            if len(buf) + len(sent) > budget and buf:
+                # 单句本身已超长（无标点的长列表/表格），先硬切再续接
+                if len(sent) > budget:
+                    raw_chunks.append(buf.strip())
+                    raw_chunks.extend(_hard_split(sent.strip(), budget))
+                    buf = ""
+                else:
+                    raw_chunks.append(buf.strip())
+                    buf = sent
+            else:
+                buf += sent
+        if buf.strip():
+            raw_chunks.append(buf.strip())
 
-    chunks, buf = [], ""
-    for sent in sentences:
-        if len(buf) + len(sent) > max_chars and buf:
-            chunks.append(buf.strip())
-            buf = sent
-        else:
-            buf += sent
-    if buf.strip():
-        chunks.append(buf.strip())
+    # 兜底：任何分支产出的超长片段（多见于无标点的整段列表）都硬切成窗口
+    normalized = []
+    for c in raw_chunks:
+        normalized.extend(_hard_split(c, budget) if len(c) > budget else [c])
+    raw_chunks = normalized
 
-    # 首片段带完整标题，其余带括号标题，保留主题上下文
     if not prefix:
-        return chunks
-    return [f"{prefix}{c}" if i == 0 else f"（{title}）{c}" for i, c in enumerate(chunks)]
+        return raw_chunks
+    # 首片段带完整标题，其余带括号标题，保留主题上下文
+    return [f"{prefix}{c}" if i == 0 else f"（{title}）{c}" for i, c in enumerate(raw_chunks)]
 
 
 # ---------- 5. 组装 ----------
