@@ -111,9 +111,13 @@ python -c "from huggingface_hub import snapshot_download; snapshot_download('BAA
 > 仅首次、或 `Data_base/` 中文档变更后执行。该步骤会**先删除旧 collection 再重建**，因此**不要每次启动都跑**。
 
 ```bash
-python retriever_pure.py                       # 默认导入 Data_base/边车模式.txt
-python retriever_pure.py ./Data_base/xxx.txt   # 指定文档
+python retriever_pure.py                              # 默认导入 Data_base/边车模式.txt
+python retriever_pure.py ./Data_base                  # 目录递归导入（.txt / .md / .pdf，按内容哈希去重）
+python retriever_pure.py ./Data_base --chunk-size 200 # 指定切分粒度（消融实验用）
+python retriever_pure.py ./Data_base --dry-run        # 只统计片段数与长度分布，不写库
 ```
+
+> 建库时会把 `chunk_size` / 文档数 / 片段数 / 平均片段长度写入 collection metadata；`evaluate_retrieval.py` 读取后一并落到 `eval_report.json`，保证每条指标都能追溯到当时的切分参数。
 
 ### 5. 评测检索质量
 
@@ -174,7 +178,7 @@ docker compose down             # 停止（加 -v 同时删除向量库数据卷
 rag-agent/
 ├── agent_langgraph.py       # 核心 Agent（LangGraph 状态机 + Memory + 沙箱）
 ├── embedding_utils.py       # 【共享】embedding 模型选择 + 向量库连接
-├── retriever_pure.py        # 文档加载 + 智能切分 + 建库
+├── retriever_pure.py        # 文档加载（支持目录批量）+ 智能切分 + 建库
 ├── evaluate_retrieval.py    # 【评测】检索质量指标（Hit Rate / Recall / MRR）
 ├── agent_react.py           # 【多工具】ToolNode ReAct Agent（LLM 自主调度工具）
 ├── test_tools.py            # 【验证】工具选择准确率 + 跨轮记忆 + HITL 拦截

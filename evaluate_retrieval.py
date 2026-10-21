@@ -112,6 +112,27 @@ def evaluate_random_baseline(collection, k):
     }
 
 
+def read_db_stats(collection):
+    """读取当前向量库的规模与建库参数。
+
+    建库参数（chunk_size / doc_count 等）由 retriever_pure.py 写入 collection
+    metadata，这里读出来一并落盘 —— 否则 eval_report.json 里只有一个片段数，
+    换个 chunk_size 重跑后无法判断这份指标对应哪套切分。
+    """
+    meta = dict(collection.metadata or {})
+    docs = collection.get()["documents"] or []
+    lengths = [len(d or "") for d in docs]
+    return {
+        "doc_count": meta.get("doc_count", "未知"),
+        "chunk_count": len(docs),
+        "chunk_size": meta.get("chunk_size", "未知"),
+        "min_chunk": meta.get("min_chunk", "未知"),
+        "avg_chunk_len": round(mean(lengths), 1) if lengths else 0.0,
+        "max_chunk_len": max(lengths) if lengths else 0,
+        "built_at": meta.get("built_at", "未知"),
+    }
+
+
 def find_missed_cases(queries_cache, k):
     """找出 Top-k 未命中的 query，用于定位检索短板。"""
     missed = []
@@ -130,13 +151,20 @@ def find_missed_cases(queries_cache, k):
 
 
 # ---------- 报告渲染 ----------
-def render_report(total_chunks, results, baseline, missed, avg_latency_ms):
+def render_report(total_chunks, results, baseline, missed, avg_latency_ms, db_stats=None):
     lines = []
     lines.append("=" * 68)
     lines.append("  RAG 检索质量评测报告")
     lines.append("=" * 68)
     lines.append(f"  测试集规模    : {len(TEST_SET)} 个 query")
     lines.append(f"  向量库片段数  : {total_chunks}")
+    if db_stats:
+        lines.append(f"  知识库文档数  : {db_stats['doc_count']} 篇")
+        lines.append(f"  切分粒度      : chunk_size={db_stats['chunk_size']}"
+                     f" / min_chunk={db_stats['min_chunk']}")
+        lines.append(f"  片段平均长度  : {db_stats['avg_chunk_len']} 字符"
+                     f"（最长 {db_stats['max_chunk_len']}）")
+        lines.append(f"  建库时间      : {db_stats['built_at']}")
     lines.append(f"  嵌入模型      : {EMBEDDING_MODEL}")
     lines.append(f"  单次检索耗时  : {avg_latency_ms:.1f} ms（平均）")
     lines.append("")
@@ -172,6 +200,7 @@ def render_report(total_chunks, results, baseline, missed, avg_latency_ms):
 def main():
     collection = get_collection()
     total_chunks = collection.count()
+    db_stats = read_db_stats(collection)
 
     # 一次性检索到 MAX_K，缓存结果供各 k 值复用
     queries_cache = {}
@@ -190,13 +219,15 @@ def main():
     for m in missed:
         m["_k"] = 5
 
-    report = render_report(total_chunks, results, baseline, missed, avg_latency_ms)
+    report = render_report(total_chunks, results, baseline, missed, avg_latency_ms, db_stats)
     print(report)
 
     # 落盘评测结果，便于版本对比
     out = {
         "test_set_size": len(TEST_SET),
         "total_chunks": total_chunks,
+        "chunk_size": db_stats["chunk_size"],
+        "db_stats": db_stats,
         "embedding_model": EMBEDDING_MODEL,
         "avg_latency_ms": round(avg_latency_ms, 2),
         "metrics": results,
