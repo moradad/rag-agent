@@ -51,7 +51,7 @@ DEFAULT_DOC = "./Data_base/边车模式.txt"
 
 MAX_CHUNK_CHARS = 300          # 单片段最大字符数（默认值，可用 --chunk-size 覆盖）
 MIN_CHUNK_CHARS = 40           # 短于此长度的片段直接丢弃
-SUPPORTED_EXTS = (".txt", ".md", ".markdown", ".pdf")
+SUPPORTED_EXTS = (".txt", ".md", ".markdown", ".mdx", ".pdf")
 NOISE_KEYWORDS = ("回到顶部", "go to top", "阅读目录", "原文链接", "Content)")
 
 # Markdown 预处理：技术文档仓库里的 YAML frontmatter、代码块、徽章、VitePress 容器标记
@@ -100,7 +100,7 @@ def load_text(file_path: str) -> str:
     if ext in (".txt", ".md", ".markdown"):
         with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
             text = f.read()
-        return clean_markdown(text) if ext in (".md", ".markdown") else text
+        return clean_markdown(text) if ext in (".md", ".markdown", ".mdx") else text
     if ext == ".pdf":
         from pypdf import PdfReader
 
