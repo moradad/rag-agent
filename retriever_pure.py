@@ -54,16 +54,53 @@ MIN_CHUNK_CHARS = 40           # 短于此长度的片段直接丢弃
 SUPPORTED_EXTS = (".txt", ".md", ".markdown", ".pdf")
 NOISE_KEYWORDS = ("回到顶部", "go to top", "阅读目录", "原文链接", "Content)")
 
+# Markdown 预处理：技术文档仓库里的 YAML frontmatter、代码块、徽章、VitePress 容器标记
+# 对语义检索都是噪声 —— 它们会把片段向量拉向"代码/元信息"而不是"概念解释"。
+MD_FRONTMATTER = re.compile(r"\A\ufeff?---\s*\n.*?\n---\s*\n", re.S)
+MD_FENCE = re.compile(r"^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$", re.S | re.M)
+MD_HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
+MD_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+MD_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+MD_REF_DEF = re.compile(r"^\s*\[[^\]]+\]:\s*\S+.*$", re.M)
+MD_CONTAINER = re.compile(r"^\s*:::{1,3}.*$", re.M)
+MD_BADGE_LINE = re.compile(r"^\s*(\[!\[|<img|<a\b).*$", re.M)
+MD_EMPHASIS = re.compile(r"(\*\*|__)(.+?)\1", re.S)
+MD_INLINE_CODE = re.compile(r"`([^`\n]+)`")
+MD_HTML_TAG = re.compile(r"</?[A-Za-z][^>]*>")
+MD_HR = re.compile(r"^\s*([-*_]\s*){3,}$", re.M)
+
 # 一级标题：中文数字顿号（一、）或阿拉伯数字加点（1.）
 SECTION_PATTERN = re.compile(r"^(?:[一二三四五六七八九十]+、|\d+\.\s*)")
 
 
 # ---------- 1. 文档加载 ----------
+def clean_markdown(text: str) -> str:
+    """把 markdown 源文件压成适合语义检索的纯文本。
+
+    处理顺序有讲究：frontmatter / 代码块必须在去掉 HTML 注释之前处理，
+    否则代码块里的 <!-- --> 会把跨块的注释匹配撑开，吃掉正文。
+    """
+    text = MD_FRONTMATTER.sub("", text)
+    text = MD_FENCE.sub("\n", text)          # 代码块整体丢弃（内容多为示例代码，非概念描述）
+    text = MD_HTML_COMMENT.sub("", text)
+    text = MD_BADGE_LINE.sub("", text)       # 徽章 / 图片链接行
+    text = MD_IMAGE.sub("", text)
+    text = MD_LINK.sub(r"\1", text)          # 保留链接文字，去掉 URL
+    text = MD_REF_DEF.sub("", text)
+    text = MD_CONTAINER.sub("", text)        # VitePress ::: tip 之类的容器标记
+    text = MD_EMPHASIS.sub(r"\2", text)      # 去掉 **加粗** / __加粗__ 标记，保留文字
+    text = MD_INLINE_CODE.sub(r"\1", text)   # 去掉行内代码的反引号
+    text = MD_HR.sub("", text)
+    text = MD_HTML_TAG.sub("", text)
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+
 def load_text(file_path: str) -> str:
     ext = os.path.splitext(file_path)[1].lower()
     if ext in (".txt", ".md", ".markdown"):
         with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
-            return f.read()
+            text = f.read()
+        return clean_markdown(text) if ext in (".md", ".markdown") else text
     if ext == ".pdf":
         from pypdf import PdfReader
 
@@ -131,7 +168,12 @@ def clean_text(text: str) -> str:
 
 # ---------- 3. 章节切分 ----------
 def split_sections(text: str):
-    """按一级标题切分为 [(标题, 正文), ...]。
+    """按标题切分为 [(标题, 正文), ...]。
+
+    同时支持两类标题：
+      - 中文编号标题「一、xxx」「1. xxx」（适合网文/教程类 txt）
+      - Markdown 标题「## xxx」（技术文档仓库里的 md 全部用这种）
+    只认中文编号时，md 语料会因为找不到章节头而被整篇丢弃 —— 这是接 md 语料必踩的坑。
 
     原文开头的"目录区"会被切成若干只有标题、没有正文的条目，
     这些条目在 chunk_section 中因正文为空而返回空列表，天然被过滤。
@@ -140,10 +182,15 @@ def split_sections(text: str):
     sections, cur_title, cur_body = [], None, []
 
     for line in lines:
-        if SECTION_PATTERN.match(line) and len(line) < 40:
+        stripped = line.strip()
+        is_md_heading = re.match(r"^#{1,6}\s+\S", stripped) is not None
+        is_num_heading = SECTION_PATTERN.match(stripped) is not None and len(stripped) < 40
+
+        if is_md_heading or is_num_heading:
             if cur_title is not None:
                 sections.append((cur_title, "\n".join(cur_body).strip()))
-            cur_title, cur_body = line, []
+            cur_title = re.sub(r"^#{1,6}\s+", "", stripped).strip()
+            cur_body = []
         else:
             cur_body.append(line)
 
@@ -163,9 +210,10 @@ def chunk_section(title: str, body: str, max_chars: int = MAX_CHUNK_CHARS):
 
     body = re.sub(r"\s+", " ", body).strip()
     sentences = [s for s in re.split(r"(?<=[。！？；])", body) if s.strip()]
+    prefix = f"{title}：" if title else ""
 
     if len(sentences) <= 1 or len(body) <= max_chars:
-        return [f"{title}：{body}"]
+        return [f"{prefix}{body}"]
 
     chunks, buf = [], ""
     for sent in sentences:
@@ -178,13 +226,25 @@ def chunk_section(title: str, body: str, max_chars: int = MAX_CHUNK_CHARS):
         chunks.append(buf.strip())
 
     # 首片段带完整标题，其余带括号标题，保留主题上下文
-    return [f"{title}：{c}" if i == 0 else f"（{title}）{c}" for i, c in enumerate(chunks)]
+    if not prefix:
+        return chunks
+    return [f"{prefix}{c}" if i == 0 else f"（{title}）{c}" for i, c in enumerate(chunks)]
 
 
 # ---------- 5. 组装 ----------
-def build_chunks(text: str, max_chars: int = MAX_CHUNK_CHARS, min_chars: int = MIN_CHUNK_CHARS):
+def build_chunks(text: str, max_chars: int = MAX_CHUNK_CHARS, min_chars: int = MIN_CHUNK_CHARS,
+                 fallback_title: str = ""):
+    """切分为片段列表。
+
+    fallback_title：整篇都没有可识别标题时的兜底（通常是文件名），
+    用于保证"无标题文档"也能入库，而不是静默丢成 0 个片段。
+    """
+    sections = split_sections(text)
+    if not sections or not any(body.strip() for _t, body in sections):
+        sections = [(fallback_title, text)]
+
     chunks = []
-    for title, body in split_sections(text):
+    for title, body in sections:
         chunks.extend(chunk_section(title, body, max_chars))
     return [c for c in chunks if len(c) >= min_chars]
 
@@ -193,7 +253,8 @@ def build_corpus(docs, max_chars: int, min_chars: int):
     """把多篇文档切成带来源元数据的片段列表。"""
     chunks, metas = [], []
     for doc in docs:
-        doc_chunks = build_chunks(clean_text(doc["text"]), max_chars, min_chars)
+        doc_title = os.path.splitext(doc["source"])[0]
+        doc_chunks = build_chunks(clean_text(doc["text"]), max_chars, min_chars, doc_title)
         for idx, chunk in enumerate(doc_chunks):
             chunks.append(chunk)
             metas.append({"source": doc["source"], "chunk_index": idx})

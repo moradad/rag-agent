@@ -118,6 +118,8 @@ python retriever_pure.py ./Data_base --dry-run        # 只统计片段数与长
 ```
 
 > 建库时会把 `chunk_size` / 文档数 / 片段数 / 平均片段长度写入 collection metadata；`evaluate_retrieval.py` 读取后一并落到 `eval_report.json`，保证每条指标都能追溯到当时的切分参数。
+>
+> `.md` 文件入库前会先做 Markdown 清洗（去 YAML frontmatter / 代码块 / 徽章 / VitePress 容器标记 / 链接 URL / 加粗与行内代码标记）；章节识别同时支持「一、」与「## 标题」两种写法，无标题文档以文件名为兜底标题。
 
 ### 5. 评测检索质量
 
