@@ -52,6 +52,7 @@ DEFAULT_DOC = "./Data_base/边车模式.txt"
 MAX_CHUNK_CHARS = 300          # 单片段最大字符数（默认值，可用 --chunk-size 覆盖）
 MIN_CHUNK_CHARS = 40           # 短于此长度的片段直接丢弃
 SUPPORTED_EXTS = (".txt", ".md", ".markdown", ".mdx", ".pdf")
+EXCLUDE_PREFIX = ("_",)        # 下划线开头多为仓库内部/翻译测试文件（如 _llm-test.md），非正文
 NOISE_KEYWORDS = ("回到顶部", "go to top", "阅读目录", "原文链接", "Content)")
 
 # Markdown 预处理：技术文档仓库里的 YAML frontmatter、代码块、徽章、VitePress 容器标记
@@ -65,6 +66,10 @@ MD_REF_DEF = re.compile(r"^\s*\[[^\]]+\]:\s*\S+.*$", re.M)
 MD_CONTAINER = re.compile(r"^\s*:::{1,3}.*$", re.M)
 MD_BADGE_LINE = re.compile(r"^\s*(\[!\[|<img|<a\b).*$", re.M)
 MD_EMPHASIS = re.compile(r"(\*\*|__)(.+?)\1", re.S)
+MD_ITALIC = re.compile(r"(?<!\*)\*([^*\n]+)\*(?!\*)")
+MD_ANCHOR = re.compile(r"\s*\{\s*#[^}]*\}")      # ## 标题 { #anchor } 里的锚点
+MD_INCLUDE = re.compile(r"^\s*///.*$", re.M)      # FastAPI 文档的 /// 包含指令
+MD_SRC_REF = re.compile(r"\{\s*[^}]*?\.(?:py|md|yml|yaml|json|toml|css|js|html)\b[^}]*\}")  # 代码样例引用 { path.py ln[1:9] }
 MD_INLINE_CODE = re.compile(r"`([^`\n]+)`")
 MD_HTML_TAG = re.compile(r"</?[A-Za-z][^>]*>")
 MD_HR = re.compile(r"^\s*([-*_]\s*){3,}$", re.M)
@@ -88,7 +93,11 @@ def clean_markdown(text: str) -> str:
     text = MD_LINK.sub(r"\1", text)          # 保留链接文字，去掉 URL
     text = MD_REF_DEF.sub("", text)
     text = MD_CONTAINER.sub("", text)        # VitePress ::: tip 之类的容器标记
-    text = MD_EMPHASIS.sub(r"\2", text)      # 去掉 **加粗** / __加粗__ 标记，保留文字
+    text = MD_ANCHOR.sub("", text)           # 标题锚点 { #xxx }
+    text = MD_SRC_REF.sub("", text)          # 代码样例引用 { ../xxx.py ln[1:9] }
+    text = MD_INCLUDE.sub("", text)          # /// 包含指令
+    text = MD_EMPHASIS.sub(r"\2", text)     # 去掉 **加粗** / __加粗__ 标记，保留文字
+    text = MD_ITALIC.sub(r"\1", text)       # 去掉 *斜体* 标记
     text = MD_INLINE_CODE.sub(r"\1", text)   # 去掉行内代码的反引号
     text = MD_HR.sub("", text)
     text = MD_HTML_TAG.sub("", text)
@@ -131,6 +140,9 @@ def load_documents(path: str):
     seen_hash = {}
 
     for file_path in iter_files(path):
+        if os.path.basename(file_path).startswith(EXCLUDE_PREFIX):
+            skipped.append((file_path, "以下划线开头的内部/测试文件"))
+            continue
         try:
             text = load_text(file_path)
         except Exception as exc:  # 单篇解析失败不应中断整批建库
