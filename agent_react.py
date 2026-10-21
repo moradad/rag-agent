@@ -106,7 +106,10 @@ def execute_python_code(code: str) -> str:
     适用于需要实际运行代码才能得到结果的场景（数据计算、字符串处理等）。
     代码中的 print() 输出会被返回。执行环境为独立子进程，超时 5 秒强制终止。
 
-    注意：若代码涉及文件写入/删除、系统命令、网络请求等敏感操作，会先暂停并请求用户确认。
+    注意：
+    - 代码在**一次性的临时工作目录**中执行，该目录在本次执行结束后立即被清理，
+      因此用相对路径创建的文件不会保留，后续提问也不要假设它还在。
+    - 若代码涉及文件写入/删除、系统命令、网络请求等敏感操作，会先暂停并请求用户确认。
     """
     if len(code) > MAX_CODE_CHARS:
         return f"代码过长（超过 {MAX_CODE_CHARS} 字符），请精简后重试。"
@@ -250,8 +253,14 @@ if __name__ == "__main__":
     def chat(message, history, request: gr.Request):
         config = {"configurable": {"thread_id": request.session_hash}}
 
+        # MemorySaver 会把整段会话的历史消息一并返回，这里先记录本轮开始前的消息数，
+        # 用于后面只统计「本轮新增」的工具调用（否则工具链会跨轮累积、越问越长）。
+        state = graph.get_state(config)
+        msgs_before = len(state.values.get("messages", []))
+        resuming = bool(state.next)
+
         # 若上一轮触发了 Human-in-the-loop 中断，本次输入作为「审批答复」恢复执行
-        if graph.get_state(config).next:
+        if resuming:
             result = graph.invoke(Command(resume=message), config=config)
         else:
             result = graph.invoke({"messages": [("user", message)]}, config=config)
@@ -267,7 +276,10 @@ if __name__ == "__main__":
             )
 
         answer = result["messages"][-1].content
-        trace = extract_tool_trace(result["messages"])
+
+        # 只扫描本轮新增的消息；恢复中断时回退一条，把触发中断的那次工具调用也纳入本轮
+        start = max(0, msgs_before - 1) if resuming else msgs_before
+        trace = extract_tool_trace(result["messages"][start:])
 
         log_interaction(
             {
