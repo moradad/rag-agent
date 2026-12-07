@@ -7,3 +7,9 @@ sentence-transformers
 python-dotenv
 gradio
 pypdf
+fastapi
+uvicorn[standard]
+pytest
+PyYAML
+rank-bm25
+jieba
