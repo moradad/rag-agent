@@ -58,6 +58,18 @@
 | 公网隧道 / 域名 / 备案 | 暂缓 | cloudflared、手机 4G 验证待做；域名与备案推迟 |
 | 容器级代码沙箱 | 未开始 | 当前是子进程 + 5s 超时 + 临时目录，非强隔离 |
 
+### 2.1 界面预览与演示视频
+
+| 场景 | 截图 |
+|---|---|
+| FastAPI 场景首页 | ![FastAPI 场景首页](docs/assets/screenshots/01-fastapi-home.png) |
+| FastAPI 文档问答与来源 | ![FastAPI 文档问答与来源](docs/assets/screenshots/02-fastapi-answer.png) |
+| 运维场景结构化过滤 | ![运维场景结构化过滤](docs/assets/screenshots/03-ops-filters.png) |
+| 运维工单证据面板 | ![运维工单证据面板](docs/assets/screenshots/04-ops-evidence.png) |
+
+完整操作录屏同时覆盖 FastAPI 文档问答与运维工单过滤/证据面板两个流程：
+[观看演示视频（WebM）](docs/assets/videos/product-demo.webm)。
+
 ---
 
 ## 三、系统架构
