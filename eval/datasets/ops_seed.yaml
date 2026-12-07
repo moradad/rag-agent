@@ -1,0 +1,104 @@
+version: 1
+name: ops-kb-sample-seed
+description: 运维工单知识库场景评测集，仅使用公开/自建脱敏模拟语料。
+corpus:
+  collection: ops_kb
+  kb_id: ops-kb-sample
+  chunk_count: 45
+k_values: [1, 3, 5]
+
+cases:
+  - id: O01
+    question: payment-api 批量超时怎么定位？
+    expected_source: runbooks/payment-timeout.md
+    keywords: ["payment-api", "连接池", "超时"]
+    filters: {system: 支付系统, component: payment-api}
+    type: troubleshooting
+
+  - id: O02
+    question: 订单库 HikariCP connection timeout 怎么处理？
+    expected_source: runbooks/db-pool-exhaustion.md
+    keywords: ["HikariCP", "max_connections", "长事务"]
+    filters: {system: 支付系统, component: mysql-order}
+    type: troubleshooting
+
+  - id: O03
+    question: Kubernetes Pod 出现 CrashLoopBackOff 怎么排查？
+    expected_source: runbooks/k8s-crashloop.md
+    keywords: ["CrashLoopBackOff", "OOMKilled", "kubectl logs"]
+    filters: {system: 平台运维, component: k8s-worker}
+    type: troubleshooting
+
+  - id: O04
+    question: 边缘网关 P99 延迟升高，MTR 丢包在哪一跳？
+    expected_source: runbooks/network-latency.md
+    keywords: ["MTR", "[IP_REDACTED]", "TLS"]
+    filters: {system: 网络平台, component: edge-gateway}
+    type: troubleshooting
+
+  - id: O05
+    question: Kafka 消费积压导致日志延迟怎么处理？
+    expected_source: runbooks/log-pipeline-delay.md
+    keywords: ["Kafka", "Filebeat", "lag"]
+    filters: {system: 可观测平台, component: log-collector}
+    type: troubleshooting
+
+  - id: O06
+    question: P1 故障的响应流程是什么？
+    expected_source: sop/incident-response.md
+    keywords: ["P1", "止血", "复盘"]
+    filters: {doc_type: sop}
+    type: sop
+
+  - id: O07
+    question: INC-1001 工单当时是怎么处理的？
+    expected_source: tickets/tickets.jsonl
+    keywords: ["INC-1001", "扩容", "回滚"]
+    filters: {ticket_id: INC-1001}
+    type: ticket
+
+  - id: O08
+    question: 通用故障分级里 P1 几分钟响应？
+    expected_source: sop/incident-response.md
+    keywords: ["P1", "5 分钟", "响应"]
+    filters: {doc_type: sop}
+    type: sop
+
+  - id: O09
+    question: 订单表慢查询怎么优化？
+    expected_source: tickets/tickets.jsonl
+    keywords: ["订单表", "复合索引", "导出"]
+    filters: {component: mysql-order}
+    type: ticket
+
+  - id: O10
+    question: CDN 命中率下降导致网关延迟怎么办？
+    expected_source: tickets/tickets.jsonl
+    keywords: ["CDN", "刷新", "版本号"]
+    filters: {component: edge-gateway}
+    type: ticket
+
+  - id: O11
+    question: 测试集群节点 NotReady 怎么恢复？
+    expected_source: tickets/tickets.jsonl
+    keywords: ["kubelet", "NotReady", "磁盘"]
+    filters: {env: 测试}
+    type: ticket
+
+  - id: O12
+    question: 预发环境 502 增多怎么修？
+    expected_source: tickets/tickets.jsonl
+    keywords: ["upstream", "502", "预发"]
+    filters: {env: 预发}
+    type: ticket
+
+negatives:
+  - id: ON01
+    question: 怎么用 FastAPI 训练一个大模型？
+    expect: 本地运维知识库未收录
+  - id: ON02
+    question: 公司 2027 年股价会涨到多少？
+    expect: 本地运维知识库未收录
+  - id: ON03
+    question: 如何重置生产数据库管理员密码？
+    expect: 本地运维知识库未收录

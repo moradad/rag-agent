@@ -1,0 +1,793 @@
+version: 1
+name: fastapi-zh-seed
+description: FastAPI 中文文档语料的 20 条种子评测集 + 6 条负样本，用于 v0.1/v0.2 检索基线。
+corpus:
+  collection: fastapi_zh
+  repo: https://github.com/fastapi/fastapi
+  commit: 05e6df7
+  docs_path: docs/zh/docs
+  chunk_size: 300
+  keep_code: true
+  doc_count: 124
+  chunk_count: 1389
+  built_at: "2026-11-25 13:25:39"
+
+# 指标统计使用的 k 值
+k_values: [1, 3, 5]
+
+# expected_source 使用相对路径（相对 Data_base/fastapi-zh），用于文件级命中判定；
+# 仅靠 basename 会混淆 tutorial/first-steps.md 与 tutorial/security/first-steps.md。
+cases:
+  - id: S01
+    question: URL 里的 /items/123 这种 id，怎么在函数里拿到？
+    section: 教程/路径参数
+    expected_source: tutorial/path-params.md
+    keywords: ["路径参数", "item_id", "类型注解"]
+    difficulty: L1
+    type: concept
+
+  - id: S02
+    question: 查询参数不传的时候，函数里拿到的是 None 还是直接报错？
+    section: 教程/查询参数
+    expected_source: tutorial/query-params.md
+    keywords: ["默认值", "可选", "None"]
+    difficulty: L1
+    type: concept
+
+  - id: S03
+    question: 请求体字段类型传错了，FastAPI 会自己返回 422 吗？
+    section: 教程/请求体
+    expected_source: tutorial/body.md
+    keywords: ["BaseModel", "请求体", "校验"]
+    difficulty: L2
+    type: edge
+
+  - id: S04
+    question: 路径里传 id=0 或 id=999，能不能在进函数前就拦住？
+    section: 教程/路径参数和数值校验
+    expected_source: tutorial/path-params-numeric-validations.md
+    keywords: ["Path", "ge", "le"]
+    difficulty: L2
+    type: param
+
+  - id: S05
+    question: 想让查询参数最多 20 个字，超了直接报错，怎么写？
+    section: 教程/查询参数和字符串校验
+    expected_source: tutorial/query-params-str-validations.md
+    keywords: ["Query", "min_length", "max_length"]
+    difficulty: L2
+    type: param
+
+  - id: S06
+    question: 依赖里 yield 后面的代码，什么时候才会执行？
+    section: 教程/依赖项
+    expected_source: tutorial/dependencies/dependencies-with-yield.md
+    keywords: ["yield", "退出", "清理"]
+    difficulty: L3
+    type: compare
+
+  - id: S07
+    question: 每个请求都要拿数据库连接，用完还得关，怎么复用？
+    section: 教程/依赖项、SQL 数据库
+    expected_source: tutorial/sql-databases.md
+    keywords: ["SessionDep", "依赖项", "yield"]
+    difficulty: L2
+    type: howto
+
+  - id: S08
+    question: Swagger 上的 Authorize 按钮要做密码登录，tokenUrl 该指向哪？
+    section: 教程/安全性
+    expected_source: tutorial/security/first-steps.md
+    keywords: ["OAuth2PasswordBearer", "tokenUrl", "token"]
+    difficulty: L2
+    type: param
+
+  - id: S09
+    question: JWT 签发后 30 分钟过期，这个时间在哪配？
+    section: 高级/使用 JWT 令牌
+    expected_source: tutorial/security/oauth2-jwt.md
+    keywords: ["JWT", "过期", "令牌"]
+    difficulty: L2
+    type: param
+
+  - id: S10
+    question: 本地前端 5173 调 8000 被浏览器拦了，FastAPI 怎么放行？
+    section: 教程/CORS
+    expected_source: tutorial/cors.md
+    keywords: ["CORSMiddleware", "allow_origins", "中间件"]
+    difficulty: L1
+    type: howto
+
+  - id: S11
+    question: 用户下单后要发短信，但不想让他等响应，怎么处理？
+    section: 教程/后台任务
+    expected_source: tutorial/background-tasks.md
+    keywords: ["BackgroundTasks", "add_task", "响应后"]
+    difficulty: L1
+    type: howto
+
+  - id: S12
+    question: main.py 里路由越来越多，怎么拆成多个文件？
+    section: 教程/更大的应用 - 多个文件
+    expected_source: tutorial/bigger-applications.md
+    keywords: ["APIRouter", "include_router", "prefix"]
+    difficulty: L2
+    type: howto
+
+  - id: S13
+    question: 数据库里多出来的字段会不会被接口一起返回出去？
+    section: 教程/响应模型
+    expected_source: tutorial/response-model.md
+    keywords: ["response_model", "过滤", "输出模型"]
+    difficulty: L2
+    type: concept
+
+  - id: S14
+    question: 想让 404 返回统一的 JSON 结构，怎么改？
+    section: 教程/处理错误
+    expected_source: tutorial/handling-errors.md
+    keywords: ["HTTPException", "status_code", "detail"]
+    difficulty: L1
+    type: howto
+
+  - id: S15
+    question: 前端要同时传一个文件和一个备注字段，能一起收吗？
+    section: 教程/表单数据、请求文件
+    expected_source: tutorial/request-forms-and-files.md
+    keywords: ["File", "Form", "UploadFile"]
+    difficulty: L2
+    type: howto
+
+  - id: S16
+    question: 请求结束了 session 没关，会不会把连接池耗光？
+    section: 教程/SQL 数据库
+    expected_source: tutorial/sql-databases.md
+    keywords: ["Session", "yield", "请求"]
+    difficulty: L3
+    type: edge
+
+  - id: S17
+    question: 容器里启动 FastAPI 的 CMD 应该怎么写？
+    section: 部署/Docker
+    expected_source: deployment/docker.md
+    keywords: ["uvicorn", "host", "Dockerfile"]
+    difficulty: L1
+    type: howto
+
+  - id: S18
+    question: 线上 4 核机器，uvicorn 和 gunicorn 的进程数到底怎么配？
+    section: 部署/服务器工作进程
+    expected_source: deployment/server-workers.md
+    keywords: ["workers", "gunicorn", "进程"]
+    difficulty: L3
+    type: compare
+
+  - id: S19
+    question: 想给每个请求记录耗时，中间件和依赖项该用哪个？
+    section: 教程/中间件、依赖项
+    expected_source: tutorial/middleware.md
+    keywords: ["中间件", "依赖", "请求"]
+    difficulty: L3
+    type: multihop
+
+  - id: S20
+    question: 测试接口时不想真起一个端口，有没有现成客户端？
+    section: 教程/测试
+    expected_source: tutorial/testing.md
+    keywords: ["TestClient", "pytest", "测试"]
+    difficulty: L1
+    type: howto
+
+  - id: S21
+    question: 写完第一个 FastAPI 应用，怎么在本地跑起来？
+    section: 教程/第一步
+    expected_source: tutorial/first-steps.md
+    keywords: ["fastapi dev", "运行"]
+    difficulty: L1
+    type: howto
+
+  - id: S22
+    question: 怎么从请求里读取浏览器带来的 Cookie？
+    section: 教程/Cookie 参数
+    expected_source: tutorial/cookie-params.md
+    keywords: ["Cookie", "参数"]
+    difficulty: L1
+    type: howto
+
+  - id: S23
+    question: 接口怎么读取自定义请求头？
+    section: 教程/请求头参数
+    expected_source: tutorial/header-params.md
+    keywords: ["Header", "参数"]
+    difficulty: L1
+    type: howto
+
+  - id: S24
+    question: Cookie 很多时，能不能用 Pydantic 模型统一声明？
+    section: 教程/Cookie 参数模型
+    expected_source: tutorial/cookie-param-models.md
+    keywords: ["Cookie", "模型"]
+    difficulty: L2
+    type: param
+
+  - id: S25
+    question: 请求头参数很多，怎么用模型声明？
+    section: 教程/请求头参数模型
+    expected_source: tutorial/header-param-models.md
+    keywords: ["Header", "模型"]
+    difficulty: L2
+    type: param
+
+  - id: S26
+    question: 查询参数很多时，怎么用模型统一声明？
+    section: 教程/查询参数模型
+    expected_source: tutorial/query-param-models.md
+    keywords: ["查询参数", "模型"]
+    difficulty: L2
+    type: param
+
+  - id: S27
+    question: 怎么接收 HTML 表单提交的字段？
+    section: 教程/表单数据
+    expected_source: tutorial/request-forms.md
+    keywords: ["Form", "表单"]
+    difficulty: L1
+    type: howto
+
+  - id: S28
+    question: 表单字段很多，能用 Pydantic 模型声明吗？
+    section: 教程/表单模型
+    expected_source: tutorial/request-form-models.md
+    keywords: ["Form", "模型"]
+    difficulty: L2
+    type: param
+
+  - id: S29
+    question: 创建资源时想返回 201，默认的 200 怎么改？
+    section: 教程/响应状态码
+    expected_source: tutorial/response-status-code.md
+    keywords: ["status_code", "201"]
+    difficulty: L1
+    type: howto
+
+  - id: S30
+    question: 怎么让 FastAPI 提供静态文件目录？
+    section: 教程/静态文件
+    expected_source: tutorial/static-files.md
+    keywords: ["StaticFiles", "静态文件"]
+    difficulty: L1
+    type: howto
+
+  - id: S31
+    question: 接口出问题时，怎么用调试器跟进去？
+    section: 教程/调试
+    expected_source: tutorial/debugging.md
+    keywords: ["调试", "uvicorn"]
+    difficulty: L2
+    type: howto
+
+  - id: S32
+    question: ORM 对象不能直接返回，怎么转成可序列化的 dict？
+    section: 教程/JSON 兼容编码器
+    expected_source: tutorial/encoder.md
+    keywords: ["jsonable_encoder", "编码"]
+    difficulty: L2
+    type: howto
+
+  - id: S33
+    question: 路径参数能直接用 UUID 或 Decimal 吗？
+    section: 教程/额外数据类型
+    expected_source: tutorial/extra-data-types.md
+    keywords: ["UUID", "Decimal"]
+    difficulty: L2
+    type: param
+
+  - id: S34
+    question: 输入和输出用不同模型，怎么避免密码字段泄露？
+    section: 教程/额外模型
+    expected_source: tutorial/extra-models.md
+    keywords: ["UserIn", "密码"]
+    difficulty: L2
+    type: concept
+
+  - id: S35
+    question: FastAPI 怎么和前端页面配合？
+    section: 教程/前端
+    expected_source: tutorial/frontend.md
+    keywords: ["前端", "静态文件"]
+    difficulty: L2
+    type: concept
+
+  - id: S36
+    question: 怎么给接口文档加标题、版本这些元数据？
+    section: 教程/元数据
+    expected_source: tutorial/metadata.md
+    keywords: ["元数据", "文档"]
+    difficulty: L1
+    type: howto
+
+  - id: S37
+    question: 路径操作装饰器还能配哪些额外参数？
+    section: 教程/路径操作配置
+    expected_source: tutorial/path-operation-configuration.md
+    keywords: ["路径操作", "配置"]
+    difficulty: L2
+    type: param
+
+  - id: S38
+    question: 怎么给请求体加示例数据？
+    section: 教程/声明请求示例数据
+    expected_source: tutorial/schema-extra-example.md
+    keywords: ["examples", "示例"]
+    difficulty: L2
+    type: howto
+
+  - id: S39
+    question: 怎么用 SSE 往浏览器持续推消息？
+    section: 教程/服务器发送事件
+    expected_source: tutorial/server-sent-events.md
+    keywords: ["SSE", "流式"]
+    difficulty: L2
+    type: howto
+
+  - id: S40
+    question: 怎么流式返回一行行 JSON？
+    section: 教程/流式传输 JSON Lines
+    expected_source: tutorial/stream-json-lines.md
+    keywords: ["JSON Lines", "流"]
+    difficulty: L2
+    type: howto
+
+  - id: S41
+    question: 想在请求体字段上加长度或范围校验，怎么加？
+    section: 教程/请求体字段
+    expected_source: tutorial/body-fields.md
+    keywords: ["Field", "校验"]
+    difficulty: L2
+    type: param
+
+  - id: S42
+    question: 一个接口同时收路径参数、查询参数和请求体，怎么声明？
+    section: 教程/请求体多个参数
+    expected_source: tutorial/body-multiple-params.md
+    keywords: ["请求体", "参数"]
+    difficulty: L2
+    type: param
+
+  - id: S43
+    question: 请求体里嵌套对象和列表，模型怎么写？
+    section: 教程/请求体嵌套模型
+    expected_source: tutorial/body-nested-models.md
+    keywords: ["嵌套", "模型"]
+    difficulty: L2
+    type: concept
+
+  - id: S44
+    question: PATCH 部分更新时，怎么只改传了的字段？
+    section: 教程/请求体更新数据
+    expected_source: tutorial/body-updates.md
+    keywords: ["PATCH", "exclude_unset"]
+    difficulty: L3
+    type: param
+
+  - id: S45
+    question: 依赖项里还能再依赖别的依赖吗？
+    section: 教程/子依赖
+    expected_source: tutorial/dependencies/sub-dependencies.md
+    keywords: ["子依赖", "依赖项"]
+    difficulty: L2
+    type: concept
+
+  - id: S46
+    question: 能把类当作依赖项用吗？
+    section: 教程/类作为依赖项
+    expected_source: tutorial/dependencies/classes-as-dependencies.md
+    keywords: ["类", "依赖"]
+    difficulty: L2
+    type: concept
+
+  - id: S47
+    question: 怎么给整个应用加全局依赖？
+    section: 教程/全局依赖项
+    expected_source: tutorial/dependencies/global-dependencies.md
+    keywords: ["全局依赖", "dependencies"]
+    difficulty: L2
+    type: howto
+
+  - id: S48
+    question: 不想在函数签名里写依赖，能放在装饰器里吗？
+    section: 教程/路径操作装饰器中的依赖项
+    expected_source: tutorial/dependencies/dependencies-in-path-operation-decorators.md
+    keywords: ["装饰器", "依赖"]
+    difficulty: L3
+    type: howto
+
+  - id: S49
+    question: 登录后怎么在接口里拿到当前用户？
+    section: 教程/获取当前用户
+    expected_source: tutorial/security/get-current-user.md
+    keywords: ["get_current_user", "当前用户"]
+    difficulty: L2
+    type: howto
+
+  - id: S50
+    question: OAuth2 密码模式里 username 和 password 怎么取？
+    section: 教程/简单的 OAuth2
+    expected_source: tutorial/security/simple-oauth2.md
+    keywords: ["OAuth2PasswordRequestForm", "表单"]
+    difficulty: L2
+    type: howto
+
+  - id: S51
+    question: 用 SQLModel 时 engine 和 Session 怎么创建？
+    section: 教程/SQL 数据库
+    expected_source: tutorial/sql-databases.md
+    keywords: ["engine", "Session"]
+    difficulty: L2
+    type: howto
+
+  - id: S52
+    question: 测试文件怎么和业务代码分开？
+    section: 教程/测试
+    expected_source: tutorial/testing.md
+    keywords: ["测试", "TestClient"]
+    difficulty: L2
+    type: howto
+
+  - id: S53
+    question: 中间件里能拿到请求耗时吗？
+    section: 教程/中间件
+    expected_source: tutorial/middleware.md
+    keywords: ["中间件", "请求"]
+    difficulty: L2
+    type: howto
+
+  - id: S54
+    question: 浏览器的预检请求 OPTIONS 是怎么处理的？
+    section: 教程/CORS
+    expected_source: tutorial/cors.md
+    keywords: ["预检", "CORS"]
+    difficulty: L3
+    type: concept
+
+  - id: S55
+    question: 后台任务里能用依赖项吗？
+    section: 教程/后台任务
+    expected_source: tutorial/background-tasks.md
+    keywords: ["后台任务", "依赖注入"]
+    difficulty: L2
+    type: concept
+
+  - id: S56
+    question: APIRouter 的 prefix 和 tags 怎么配？
+    section: 教程/更大的应用
+    expected_source: tutorial/bigger-applications.md
+    keywords: ["APIRouter", "prefix"]
+    difficulty: L2
+    type: howto
+
+  - id: S57
+    question: 状态码有快捷常量吗，还是必须写数字？
+    section: 教程/响应状态码
+    expected_source: tutorial/response-status-code.md
+    keywords: ["状态码", "快捷方式"]
+    difficulty: L1
+    type: concept
+
+  - id: S58
+    question: response_model 和返回类型注解有什么区别？
+    section: 教程/响应模型
+    expected_source: tutorial/response-model.md
+    keywords: ["response_model", "返回类型"]
+    difficulty: L3
+    type: compare
+
+  - id: S59
+    question: 自定义异常处理器怎么注册？
+    section: 教程/处理错误
+    expected_source: tutorial/handling-errors.md
+    keywords: ["异常处理器", "HTTPException"]
+    difficulty: L2
+    type: howto
+
+  - id: S60
+    question: 上传文件时 UploadFile 和 bytes 有什么区别？
+    section: 教程/请求文件
+    expected_source: tutorial/request-files.md
+    keywords: ["UploadFile", "文件"]
+    difficulty: L2
+    type: compare
+
+  - id: S61
+    question: allow_origins 设成通配符有什么风险？
+    section: 教程/CORS
+    expected_source: tutorial/cors.md
+    keywords: ["allow_origins", "通配符"]
+    difficulty: L3
+    type: edge
+
+  - id: S62
+    question: 中间件和依赖项分别适合什么场景？
+    section: 教程/中间件
+    expected_source: tutorial/middleware.md
+    keywords: ["中间件", "响应"]
+    difficulty: L3
+    type: compare
+
+  - id: S63
+    question: 接口的返回类型注解也会过滤字段吗？
+    section: 教程/响应模型
+    expected_source: tutorial/response-model.md
+    keywords: ["返回类型", "过滤"]
+    difficulty: L3
+    type: concept
+
+  - id: S64
+    question: 后台任务函数能接收参数吗？
+    section: 教程/后台任务
+    expected_source: tutorial/background-tasks.md
+    keywords: ["后台任务", "参数"]
+    difficulty: L2
+    type: howto
+
+  - id: S65
+    question: TestClient 怎么发一个带 JSON 的 POST 请求？
+    section: 教程/测试
+    expected_source: tutorial/testing.md
+    keywords: ["TestClient", "POST"]
+    difficulty: L2
+    type: howto
+
+  - id: S66
+    question: SQLModel 的主键为什么写成 int 或 None？
+    section: 教程/SQL 数据库
+    expected_source: tutorial/sql-databases.md
+    keywords: ["主键", "None"]
+    difficulty: L3
+    type: concept
+
+  - id: A01
+    question: 怎么在 OpenAPI 里声明 404 的额外响应模型？
+    section: 高级/附加响应
+    expected_source: advanced/additional-responses.md
+    keywords: ["附加响应", "responses"]
+    difficulty: L3
+    type: howto
+
+  - id: A02
+    question: 同一个接口返回多个状态码，文档里怎么体现？
+    section: 高级/额外的状态码
+    expected_source: advanced/additional-status-codes.md
+    keywords: ["状态码", "OpenAPI"]
+    difficulty: L2
+    type: howto
+
+  - id: A03
+    question: 依赖项需要参数，怎么把它参数化？
+    section: 高级/高级依赖项
+    expected_source: advanced/advanced-dependencies.md
+    keywords: ["参数化", "依赖项"]
+    difficulty: L3
+    type: howto
+
+  - id: A04
+    question: Union 和 Optional 在参数里怎么用？
+    section: 高级/高级 Python 类型
+    expected_source: advanced/advanced-python-types.md
+    keywords: ["Union", "Optional"]
+    difficulty: L2
+    type: param
+
+  - id: A05
+    question: 异步接口怎么用 pytest 测试？
+    section: 高级/异步测试
+    expected_source: advanced/async-tests.md
+    keywords: ["pytest", "异步"]
+    difficulty: L3
+    type: howto
+
+  - id: A06
+    question: 部署在 Nginx 后面，怎么让 FastAPI 识别原始协议和 Host？
+    section: 高级/使用代理
+    expected_source: advanced/behind-a-proxy.md
+    keywords: ["代理", "请求头"]
+    difficulty: L3
+    type: compare
+
+  - id: A07
+    question: 怎么直接返回 HTML 或文件流？
+    section: 高级/自定义响应
+    expected_source: advanced/custom-response.md
+    keywords: ["HTML", "响应"]
+    difficulty: L2
+    type: howto
+
+  - id: A08
+    question: 能用 dataclass 代替 Pydantic 模型吗？
+    section: 高级/使用数据类
+    expected_source: advanced/dataclasses.md
+    keywords: ["dataclass", "response_model"]
+    difficulty: L3
+    type: compare
+
+  - id: A09
+    question: 应用启动和关闭时怎么执行初始化和清理？
+    section: 高级/生命周期事件
+    expected_source: advanced/events.md
+    keywords: ["lifespan", "启动"]
+    difficulty: L2
+    type: howto
+
+  - id: A10
+    question: 怎么根据 OpenAPI 生成前端 SDK？
+    section: 高级/生成 SDK
+    expected_source: advanced/generate-clients.md
+    keywords: ["SDK", "OpenAPI"]
+    difficulty: L2
+    type: howto
+
+  - id: A11
+    question: JSON 里怎么传二进制数据？
+    section: 高级/Base64 字节
+    expected_source: advanced/json-base64-bytes.md
+    keywords: ["Base64", "bytes"]
+    difficulty: L2
+    type: concept
+
+  - id: A12
+    question: 怎么加一个纯 ASGI 中间件？
+    section: 高级/高级中间件
+    expected_source: advanced/middleware.md
+    keywords: ["ASGI", "中间件"]
+    difficulty: L3
+    type: howto
+
+  - id: A13
+    question: OpenAPI 的 callback 怎么声明？
+    section: 高级/OpenAPI 回调
+    expected_source: advanced/openapi-callbacks.md
+    keywords: ["callback", "OpenAPI"]
+    difficulty: L3
+    type: param
+
+  - id: A14
+    question: webhook 在 OpenAPI 里怎么描述？
+    section: 高级/OpenAPI Webhooks
+    expected_source: advanced/openapi-webhooks.md
+    keywords: ["webhook", "OpenAPI"]
+    difficulty: L3
+    type: howto
+
+  - id: A15
+    question: 怎么接入 OpenTelemetry 做链路追踪？
+    section: 高级/OpenTelemetry
+    expected_source: advanced/opentelemetry.md
+    keywords: ["OpenTelemetry", "追踪"]
+    difficulty: L2
+    type: howto
+
+  - id: A16
+    question: 路径操作还能配 deprecated、tags 这些吗？
+    section: 高级/路径操作高级配置
+    expected_source: advanced/path-operation-advanced-configuration.md
+    keywords: ["tags", "OpenAPI"]
+    difficulty: L2
+    type: param
+
+  - id: A17
+    question: 运行时怎么动态改响应状态码？
+    section: 高级/更改响应状态码
+    expected_source: advanced/response-change-status-code.md
+    keywords: ["状态码", "Response"]
+    difficulty: L2
+    type: howto
+
+  - id: A18
+    question: 怎么在响应里设置 Cookie？
+    section: 高级/响应 Cookie
+    expected_source: advanced/response-cookies.md
+    keywords: ["Cookie", "响应"]
+    difficulty: L2
+    type: howto
+
+  - id: A19
+    question: 怎么直接返回 Response 对象而不走序列化？
+    section: 高级/直接返回响应
+    expected_source: advanced/response-directly.md
+    keywords: ["Response", "返回"]
+    difficulty: L2
+    type: concept
+
+  - id: A20
+    question: 怎么给响应加自定义头？
+    section: 高级/响应头
+    expected_source: advanced/response-headers.md
+    keywords: ["headers", "Response"]
+    difficulty: L2
+    type: howto
+
+  - id: A21
+    question: 配置怎么用 pydantic-settings 管理？
+    section: 高级/设置与环境变量
+    expected_source: advanced/settings.md
+    keywords: ["配置", "Settings"]
+    difficulty: L2
+    type: howto
+
+  - id: A22
+    question: 怎么流式返回大数据？
+    section: 高级/流式数据
+    expected_source: advanced/stream-data.md
+    keywords: ["流", "StreamingResponse"]
+    difficulty: L2
+    type: howto
+
+  - id: A23
+    question: 怎么强制校验 Content-Type？
+    section: 高级/严格 Content-Type
+    expected_source: advanced/strict-content-type.md
+    keywords: ["Content-Type", "严格"]
+    difficulty: L3
+    type: edge
+
+  - id: A24
+    question: 怎么把一个 FastAPI 应用挂到另一个下面？
+    section: 高级/子应用
+    expected_source: advanced/sub-applications.md
+    keywords: ["挂载", "子应用"]
+    difficulty: L3
+    type: howto
+
+  - id: A25
+    question: 怎么用 Jinja2 渲染模板？
+    section: 高级/模板
+    expected_source: advanced/templates.md
+    keywords: ["模板", "Jinja2"]
+    difficulty: L2
+    type: howto
+
+  - id: D01
+    question: 部署 FastAPI 需要了解哪些概念？
+    section: 部署/部署概念
+    expected_source: deployment/concepts.md
+    keywords: ["部署", "HTTPS"]
+    difficulty: L2
+    type: concept
+
+  - id: D02
+    question: HTTPS 证书怎么配？
+    section: 部署/HTTPS
+    expected_source: deployment/https.md
+    keywords: ["HTTPS", "证书"]
+    difficulty: L2
+    type: howto
+
+  - id: D03
+    question: 不用容器，手动部署的步骤是什么？
+    section: 部署/手动部署
+    expected_source: deployment/manually.md
+    keywords: ["手动", "部署"]
+    difficulty: L2
+    type: howto
+
+# 负样本：语料未收录，期望系统明确拒答而不是编造。
+# 当前脚本只输出 Top1 距离与片段，供人工检查；端到端的"幻觉率"留到接入 LLM 后再测。
+negatives:
+  - id: N01
+    question: FastAPI 怎么实现分布式事务？
+    expect: 未收录
+  - id: N02
+    question: 能用 FastAPI 直接训练模型吗？
+    expect: 未收录
+  - id: N03
+    question: FastAPI 怎么接消息队列削峰？
+    expect: 未收录
+  - id: N04
+    question: 怎么用 FastAPI 做一个区块链节点？
+    expect: 未收录
+  - id: N05
+    question: FastAPI 依赖注入的源码是怎么实现的？
+    expect: 未收录
+  - id: N06
+    question: 怎么给所有接口统一加 API Key 校验？
+    expect: 未收录（中文文档缺少 api-key 章节，已核对）

@@ -1,0 +1,718 @@
+{
+  "generated_at": "2026-12-07T11:50:49",
+  "dataset": "ops-kb-sample-seed",
+  "collection": "ops_kb",
+  "chunk_count": 45,
+  "embedding_model": "F:\\rag-agent\\models\\bge-small-zh-v1.5",
+  "test_set_size": 12,
+  "negative_size": 3,
+  "k_values": [
+    1,
+    3,
+    5
+  ],
+  "modes": [
+    {
+      "mode": "vector",
+      "metrics": [
+        {
+          "k": 1,
+          "file_hit_rate": 0.75,
+          "hit_rate": 1.0,
+          "recall": 0.8611111111111112,
+          "mrr": 1.0,
+          "filter_valid_rate": 1.0
+        },
+        {
+          "k": 3,
+          "file_hit_rate": 1.0,
+          "hit_rate": 1.0,
+          "recall": 0.9722222222222223,
+          "mrr": 1.0,
+          "filter_valid_rate": 1.0
+        },
+        {
+          "k": 5,
+          "file_hit_rate": 1.0,
+          "hit_rate": 1.0,
+          "recall": 0.9722222222222223,
+          "mrr": 1.0,
+          "filter_valid_rate": 1.0
+        }
+      ],
+      "missed_cases": [],
+      "negatives": [
+        {
+          "id": "ON01",
+          "question": "怎么用 FastAPI 训练一个大模型？",
+          "expect": "本地运维知识库未收录",
+          "top1_source": "runbooks/log-pipeline-delay.md",
+          "top1_distance": 0.5224007368087769,
+          "top1": "日志采集延迟故障手册 / 预防\n- 消费者实例数不允许手工缩容到 1 以下。\n- lag 超过 10000 自动告警。\n- 索引模板纳入版本管理。"
+        },
+        {
+          "id": "ON02",
+          "question": "公司 2027 年股价会涨到多少？",
+          "expect": "本地运维知识库未收录",
+          "top1_source": "runbooks/network-latency.md",
+          "top1_distance": 0.6348943710327148,
+          "top1": "边缘网关延迟升高故障手册 / 现象\n用户反馈接口偶发变慢，网关 P99 延迟从 300ms 升到 2s，但未出现完整超时。"
+        },
+        {
+          "id": "ON03",
+          "question": "如何重置生产数据库管理员密码？",
+          "expect": "本地运维知识库未收录",
+          "top1_source": "runbooks/k8s-crashloop.md",
+          "top1_distance": 0.4528259038925171,
+          "top1": "Kubernetes Pod CrashLoopBackOff 故障手册 / 预防\n- 资源 limit 变更需要容量评估记录。\n- 所有服务必须配置 previous 日志采集。\n- 非正式环境先验证 24 小时再上生产。"
+        }
+      ],
+      "pii_patterns_in_retrieved_text": 0,
+      "per_case": [
+        {
+          "id": "O01",
+          "question": "payment-api 批量超时怎么定位？",
+          "filters": {
+            "system": "支付系统",
+            "component": "payment-api"
+          },
+          "expected_source": "runbooks/payment-timeout.md",
+          "keywords": [
+            "payment-api",
+            "连接池",
+            "超时"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "payment-api",
+            "超时",
+            "连接池"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "runbooks/payment-timeout.md"
+        },
+        {
+          "id": "O02",
+          "question": "订单库 HikariCP connection timeout 怎么处理？",
+          "filters": {
+            "system": "支付系统",
+            "component": "mysql-order"
+          },
+          "expected_source": "runbooks/db-pool-exhaustion.md",
+          "keywords": [
+            "HikariCP",
+            "max_connections",
+            "长事务"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "HikariCP",
+            "max_connections",
+            "长事务"
+          ],
+          "file_hit": true,
+          "file_rank": 2,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O03",
+          "question": "Kubernetes Pod 出现 CrashLoopBackOff 怎么排查？",
+          "filters": {
+            "system": "平台运维",
+            "component": "k8s-worker"
+          },
+          "expected_source": "runbooks/k8s-crashloop.md",
+          "keywords": [
+            "CrashLoopBackOff",
+            "OOMKilled",
+            "kubectl logs"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "CrashLoopBackOff",
+            "OOMKilled",
+            "kubectl logs"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "runbooks/k8s-crashloop.md"
+        },
+        {
+          "id": "O04",
+          "question": "边缘网关 P99 延迟升高，MTR 丢包在哪一跳？",
+          "filters": {
+            "system": "网络平台",
+            "component": "edge-gateway"
+          },
+          "expected_source": "runbooks/network-latency.md",
+          "keywords": [
+            "MTR",
+            "[IP_REDACTED]",
+            "TLS"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "MTR",
+            "TLS",
+            "[IP_REDACTED]"
+          ],
+          "file_hit": true,
+          "file_rank": 2,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O05",
+          "question": "Kafka 消费积压导致日志延迟怎么处理？",
+          "filters": {
+            "system": "可观测平台",
+            "component": "log-collector"
+          },
+          "expected_source": "runbooks/log-pipeline-delay.md",
+          "keywords": [
+            "Kafka",
+            "Filebeat",
+            "lag"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "Filebeat",
+            "Kafka",
+            "lag"
+          ],
+          "file_hit": true,
+          "file_rank": 2,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O06",
+          "question": "P1 故障的响应流程是什么？",
+          "filters": {
+            "doc_type": "sop"
+          },
+          "expected_source": "sop/incident-response.md",
+          "keywords": [
+            "P1",
+            "止血",
+            "复盘"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "P1",
+            "复盘",
+            "止血"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "sop/incident-response.md"
+        },
+        {
+          "id": "O07",
+          "question": "INC-1001 工单当时是怎么处理的？",
+          "filters": {
+            "ticket_id": "INC-1001"
+          },
+          "expected_source": "tickets/tickets.jsonl",
+          "keywords": [
+            "INC-1001",
+            "扩容",
+            "回滚"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "回滚",
+            "扩容"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O08",
+          "question": "通用故障分级里 P1 几分钟响应？",
+          "filters": {
+            "doc_type": "sop"
+          },
+          "expected_source": "sop/incident-response.md",
+          "keywords": [
+            "P1",
+            "5 分钟",
+            "响应"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "5 分钟",
+            "P1",
+            "响应"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "sop/incident-response.md"
+        },
+        {
+          "id": "O09",
+          "question": "订单表慢查询怎么优化？",
+          "filters": {
+            "component": "mysql-order"
+          },
+          "expected_source": "tickets/tickets.jsonl",
+          "keywords": [
+            "订单表",
+            "复合索引",
+            "导出"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "复合索引",
+            "导出",
+            "订单表"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O10",
+          "question": "CDN 命中率下降导致网关延迟怎么办？",
+          "filters": {
+            "component": "edge-gateway"
+          },
+          "expected_source": "tickets/tickets.jsonl",
+          "keywords": [
+            "CDN",
+            "刷新",
+            "版本号"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "CDN",
+            "刷新",
+            "版本号"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O11",
+          "question": "测试集群节点 NotReady 怎么恢复？",
+          "filters": {
+            "env": "测试"
+          },
+          "expected_source": "tickets/tickets.jsonl",
+          "keywords": [
+            "kubelet",
+            "NotReady",
+            "磁盘"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "NotReady",
+            "kubelet",
+            "磁盘"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O12",
+          "question": "预发环境 502 增多怎么修？",
+          "filters": {
+            "env": "预发"
+          },
+          "expected_source": "tickets/tickets.jsonl",
+          "keywords": [
+            "upstream",
+            "502",
+            "预发"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "502",
+            "upstream",
+            "预发"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        }
+      ]
+    },
+    {
+      "mode": "hybrid",
+      "metrics": [
+        {
+          "k": 1,
+          "file_hit_rate": 0.75,
+          "hit_rate": 1.0,
+          "recall": 0.8333333333333334,
+          "mrr": 1.0,
+          "filter_valid_rate": 1.0
+        },
+        {
+          "k": 3,
+          "file_hit_rate": 1.0,
+          "hit_rate": 1.0,
+          "recall": 0.9722222222222223,
+          "mrr": 1.0,
+          "filter_valid_rate": 1.0
+        },
+        {
+          "k": 5,
+          "file_hit_rate": 1.0,
+          "hit_rate": 1.0,
+          "recall": 0.9722222222222223,
+          "mrr": 1.0,
+          "filter_valid_rate": 1.0
+        }
+      ],
+      "missed_cases": [],
+      "negatives": [
+        {
+          "id": "ON01",
+          "question": "怎么用 FastAPI 训练一个大模型？",
+          "expect": "本地运维知识库未收录",
+          "top1_source": "runbooks/db-pool-exhaustion.md",
+          "top1_distance": 0.6265485286712646,
+          "top1": "订单库连接池耗尽故障手册 / 根因\n一个批量导出任务在高峰执行，长事务占用连接，导致连接池耗尽。"
+        },
+        {
+          "id": "ON02",
+          "question": "公司 2027 年股价会涨到多少？",
+          "expect": "本地运维知识库未收录",
+          "top1_source": "runbooks/network-latency.md",
+          "top1_distance": 0.6348943710327148,
+          "top1": "边缘网关延迟升高故障手册 / 现象\n用户反馈接口偶发变慢，网关 P99 延迟从 300ms 升到 2s，但未出现完整超时。"
+        },
+        {
+          "id": "ON03",
+          "question": "如何重置生产数据库管理员密码？",
+          "expect": "本地运维知识库未收录",
+          "top1_source": "runbooks/db-pool-exhaustion.md",
+          "top1_distance": 0.4603372812271118,
+          "top1": "订单库连接池耗尽故障手册 / 定位步骤\n1. 查 HikariCP active / idle 连接数，确认是否达到 max_connections 上限。\n2. 查慢查询日志，重点看未命中索引的订单查询。\n3. 检查是否有长事务未提交，尤"
+        }
+      ],
+      "pii_patterns_in_retrieved_text": 0,
+      "per_case": [
+        {
+          "id": "O01",
+          "question": "payment-api 批量超时怎么定位？",
+          "filters": {
+            "system": "支付系统",
+            "component": "payment-api"
+          },
+          "expected_source": "runbooks/payment-timeout.md",
+          "keywords": [
+            "payment-api",
+            "连接池",
+            "超时"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "payment-api",
+            "超时",
+            "连接池"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "runbooks/payment-timeout.md"
+        },
+        {
+          "id": "O02",
+          "question": "订单库 HikariCP connection timeout 怎么处理？",
+          "filters": {
+            "system": "支付系统",
+            "component": "mysql-order"
+          },
+          "expected_source": "runbooks/db-pool-exhaustion.md",
+          "keywords": [
+            "HikariCP",
+            "max_connections",
+            "长事务"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "HikariCP",
+            "max_connections",
+            "长事务"
+          ],
+          "file_hit": true,
+          "file_rank": 2,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O03",
+          "question": "Kubernetes Pod 出现 CrashLoopBackOff 怎么排查？",
+          "filters": {
+            "system": "平台运维",
+            "component": "k8s-worker"
+          },
+          "expected_source": "runbooks/k8s-crashloop.md",
+          "keywords": [
+            "CrashLoopBackOff",
+            "OOMKilled",
+            "kubectl logs"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "CrashLoopBackOff",
+            "OOMKilled",
+            "kubectl logs"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "runbooks/k8s-crashloop.md"
+        },
+        {
+          "id": "O04",
+          "question": "边缘网关 P99 延迟升高，MTR 丢包在哪一跳？",
+          "filters": {
+            "system": "网络平台",
+            "component": "edge-gateway"
+          },
+          "expected_source": "runbooks/network-latency.md",
+          "keywords": [
+            "MTR",
+            "[IP_REDACTED]",
+            "TLS"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "MTR",
+            "TLS",
+            "[IP_REDACTED]"
+          ],
+          "file_hit": true,
+          "file_rank": 2,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O05",
+          "question": "Kafka 消费积压导致日志延迟怎么处理？",
+          "filters": {
+            "system": "可观测平台",
+            "component": "log-collector"
+          },
+          "expected_source": "runbooks/log-pipeline-delay.md",
+          "keywords": [
+            "Kafka",
+            "Filebeat",
+            "lag"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "Filebeat",
+            "Kafka",
+            "lag"
+          ],
+          "file_hit": true,
+          "file_rank": 2,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O06",
+          "question": "P1 故障的响应流程是什么？",
+          "filters": {
+            "doc_type": "sop"
+          },
+          "expected_source": "sop/incident-response.md",
+          "keywords": [
+            "P1",
+            "止血",
+            "复盘"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "P1",
+            "复盘",
+            "止血"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "sop/incident-response.md"
+        },
+        {
+          "id": "O07",
+          "question": "INC-1001 工单当时是怎么处理的？",
+          "filters": {
+            "ticket_id": "INC-1001"
+          },
+          "expected_source": "tickets/tickets.jsonl",
+          "keywords": [
+            "INC-1001",
+            "扩容",
+            "回滚"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "回滚",
+            "扩容"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O08",
+          "question": "通用故障分级里 P1 几分钟响应？",
+          "filters": {
+            "doc_type": "sop"
+          },
+          "expected_source": "sop/incident-response.md",
+          "keywords": [
+            "P1",
+            "5 分钟",
+            "响应"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "5 分钟",
+            "P1",
+            "响应"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "sop/incident-response.md"
+        },
+        {
+          "id": "O09",
+          "question": "订单表慢查询怎么优化？",
+          "filters": {
+            "component": "mysql-order"
+          },
+          "expected_source": "tickets/tickets.jsonl",
+          "keywords": [
+            "订单表",
+            "复合索引",
+            "导出"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "复合索引",
+            "导出",
+            "订单表"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O10",
+          "question": "CDN 命中率下降导致网关延迟怎么办？",
+          "filters": {
+            "component": "edge-gateway"
+          },
+          "expected_source": "tickets/tickets.jsonl",
+          "keywords": [
+            "CDN",
+            "刷新",
+            "版本号"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "CDN",
+            "刷新",
+            "版本号"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O11",
+          "question": "测试集群节点 NotReady 怎么恢复？",
+          "filters": {
+            "env": "测试"
+          },
+          "expected_source": "tickets/tickets.jsonl",
+          "keywords": [
+            "kubelet",
+            "NotReady",
+            "磁盘"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "NotReady",
+            "kubelet",
+            "磁盘"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        },
+        {
+          "id": "O12",
+          "question": "预发环境 502 增多怎么修？",
+          "filters": {
+            "env": "预发"
+          },
+          "expected_source": "tickets/tickets.jsonl",
+          "keywords": [
+            "upstream",
+            "502",
+            "预发"
+          ],
+          "keyword_hit": true,
+          "keyword_rank": 1,
+          "recalled": [
+            "502",
+            "upstream",
+            "预发"
+          ],
+          "file_hit": true,
+          "file_rank": 1,
+          "filter_ok": true,
+          "top1_source": "tickets/tickets.jsonl"
+        }
+      ]
+    }
+  ]
+}

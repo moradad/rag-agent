@@ -1,0 +1,206 @@
+{
+  "generated_at": "2026-11-25T13:35:17",
+  "dataset": "fastapi-zh-seed",
+  "collection": "fastapi_zh",
+  "doc_count": 124,
+  "chunk_count": 1389,
+  "embedding_model": "F:\\rag-agent\\models\\bge-small-zh-v1.5",
+  "built_at": "2026-11-25 13:25:39",
+  "test_set_size": 94,
+  "metrics": [
+    {
+      "k": 1,
+      "file_hit_rate": 0.5531914893617021,
+      "file_mrr": 0.5531914893617021,
+      "hit_rate": 0.776595744680851,
+      "recall": 0.5780141843971631,
+      "mrr": 0.776595744680851
+    },
+    {
+      "k": 3,
+      "file_hit_rate": 0.6702127659574468,
+      "file_mrr": 0.6046099290780143,
+      "hit_rate": 0.8723404255319149,
+      "recall": 0.7092198581560283,
+      "mrr": 0.8173758865248226
+    },
+    {
+      "k": 5,
+      "file_hit_rate": 0.8191489361702128,
+      "file_mrr": 0.6391843971631207,
+      "hit_rate": 0.925531914893617,
+      "recall": 0.7890070921985815,
+      "mrr": 0.8290780141843971
+    }
+  ],
+  "random_baseline": {
+    "k": 5,
+    "file_hit_rate": 0.06382978723404255,
+    "hit_rate": 0.3404255319148936,
+    "recall": 0.1631205673758865
+  },
+  "missed_cases": [
+    {
+      "id": "S03",
+      "question": "请求体字段类型传错了，FastAPI 会自己返回 422 吗？",
+      "expected": [
+        "BaseModel",
+        "请求体",
+        "校验"
+      ],
+      "expected_source": "tutorial/body.md",
+      "recalled": [],
+      "hit": false,
+      "first_rank": null,
+      "file_hit": false,
+      "file_rank": null,
+      "top1_source": "deployment/concepts.md",
+      "top1": "自动处理小错误：使用 FastAPI 构建 Web API 时，如果我们的代码中存在错误，FastAPI 通常会将其限制在触发错误的单个请求中。 🛡 对于该请求，客户端将收到 500 内部服务器错误，但应用程序将继续处理下一个请求，而不是完"
+    },
+    {
+      "id": "S05",
+      "question": "想让查询参数最多 20 个字，超了直接报错，怎么写？",
+      "expected": [
+        "Query",
+        "min_length",
+        "max_length"
+      ],
+      "expected_source": "tutorial/query-params-str-validations.md",
+      "recalled": [],
+      "hit": false,
+      "first_rank": null,
+      "file_hit": false,
+      "file_rank": null,
+      "top1_source": "tutorial/query-param-models.md",
+      "top1": "（禁止额外的查询参数）例如，如果客户端尝试发送一个值为 plumbus 的 tool 查询参数，如： 代码示例：https://example.com/items/?limit=10&tool=plumbus 他们将收到一个错误响应，告诉他"
+    },
+    {
+      "id": "S10",
+      "question": "本地前端 5173 调 8000 被浏览器拦了，FastAPI 怎么放行？",
+      "expected": [
+        "CORSMiddleware",
+        "allow_origins",
+        "中间件"
+      ],
+      "expected_source": "tutorial/cors.md",
+      "recalled": [],
+      "hit": false,
+      "first_rank": null,
+      "file_hit": true,
+      "file_rank": 5,
+      "top1_source": "how-to/custom-docs-ui-assets.md",
+      "top1": "测试：现在，你应该可以访问 http://127.0.0.1:8000/docs，并刷新页面，页面会从新的 CDN 加载这些资源。"
+    },
+    {
+      "id": "S12",
+      "question": "main.py 里路由越来越多，怎么拆成多个文件？",
+      "expected": [
+        "APIRouter",
+        "include_router",
+        "prefix"
+      ],
+      "expected_source": "tutorial/bigger-applications.md",
+      "recalled": [],
+      "hit": false,
+      "first_rank": null,
+      "file_hit": false,
+      "file_rank": null,
+      "top1_source": "advanced/settings.md",
+      "top1": "在另一个模块中放置设置：你可以把这些设置放在另一个模块文件中，就像你在更大的应用 - 多个文件中看到的那样。 例如，可以有一个 config.py 文件： 然后在 main.py 文件中使用它： 你还需要一个 init.py 文件，就像你在"
+    },
+    {
+      "id": "S13",
+      "question": "数据库里多出来的字段会不会被接口一起返回出去？",
+      "expected": [
+        "response_model",
+        "过滤",
+        "输出模型"
+      ],
+      "expected_source": "tutorial/response-model.md",
+      "recalled": [],
+      "hit": false,
+      "first_rank": null,
+      "file_hit": false,
+      "file_rank": null,
+      "top1_source": "tutorial/handling-errors.md",
+      "top1": "（覆盖 HTTPException 错误处理器）但这也意味着，如果你只是将其直接转换为字符串并返回，可能会泄露一些关于系统的细节信息。因此，这里的代码会提取并分别显示每个错误。"
+    },
+    {
+      "id": "S32",
+      "question": "ORM 对象不能直接返回，怎么转成可序列化的 dict？",
+      "expected": [
+        "jsonable_encoder",
+        "编码"
+      ],
+      "expected_source": "tutorial/encoder.md",
+      "recalled": [],
+      "hit": false,
+      "first_rank": null,
+      "file_hit": false,
+      "file_rank": null,
+      "top1_source": "tutorial/first-steps.md",
+      "top1": "步骤 5：返回内容：你可以返回一个 dict、list，像 str、int 一样的单个值，等等。 你还可以返回 Pydantic 模型（稍后你将了解更多）。 还有许多其他将会自动转换为 JSON 的对象和模型（包括 ORM 对象等）。尝试下"
+    },
+    {
+      "id": "S33",
+      "question": "路径参数能直接用 UUID 或 Decimal 吗？",
+      "expected": [
+        "UUID",
+        "Decimal"
+      ],
+      "expected_source": "tutorial/extra-data-types.md",
+      "recalled": [],
+      "hit": false,
+      "first_rank": null,
+      "file_hit": false,
+      "file_rank": null,
+      "top1_source": "tutorial/path-params.md",
+      "top1": "预设值：如果你的路径操作接收一个路径参数，但你希望可能有效的路径参数值是预设的，可以使用标准 Python Enum。"
+    }
+  ],
+  "negatives": [
+    {
+      "id": "N01",
+      "question": "FastAPI 怎么实现分布式事务？",
+      "top1_distance": 0.3045910596847534,
+      "top1": "部署到其他云服务商：FastAPI 是开源的，并基于标准。你可以将 FastAPI 应用部署到你选择的任意云服务商。 按照你所选云服务商的指南部署 FastAPI 应用即可。🤓",
+      "expect": "未收录"
+    },
+    {
+      "id": "N02",
+      "question": "能用 FastAPI 直接训练模型吗？",
+      "top1_distance": 0.31912481784820557,
+      "top1": "总结：您可以使用 Pydantic 模型在 FastAPI 中声明 headers。😎",
+      "expect": "未收录"
+    },
+    {
+      "id": "N03",
+      "question": "FastAPI 怎么接消息队列削峰？",
+      "top1_distance": 0.4059242606163025,
+      "top1": "技术细节：FastAPI 开箱即用地实现了一些 SSE 的最佳实践。 - 当 15 秒内没有任何消息时，发送一个保活 ping 注释，以防某些代理关闭连接，正如 HTML 规范：Server-Sent Events 中建议的那样。 - 设置",
+      "expect": "未收录"
+    },
+    {
+      "id": "N04",
+      "question": "怎么用 FastAPI 做一个区块链节点？",
+      "top1_distance": 0.33909130096435547,
+      "top1": "步骤 2：创建一个 FastAPI「实例」：这里的变量 app 会是 FastAPI 类的一个「实例」。 这个实例将是创建你所有 API 的主要交互对象。",
+      "expect": "未收录"
+    },
+    {
+      "id": "N05",
+      "question": "FastAPI 依赖注入的源码是怎么实现的？",
+      "top1_distance": 0.1892637014389038,
+      "top1": "依赖注入：FastAPI 有一个使用非常简单，但是非常强大的依赖注入系统。 * 甚至依赖也可以有依赖，创建一个层级或者“图”依赖。 * 所有自动化处理都由框架完成。 * 所有的依赖关系都可以从请求中获取数据，并且增加了路径操作约束和自动文档",
+      "expect": "未收录"
+    },
+    {
+      "id": "N06",
+      "question": "怎么给所有接口统一加 API Key 校验？",
+      "top1_distance": 0.40802615880966187,
+      "top1": "（自定义校验）😎 如果你需要进行任何需要与外部组件通信的校验，例如数据库或其他 API，你应该改用 FastAPI 依赖项，稍后你会学到它们。 这些自定义校验器用于只需检查请求中同一份数据即可完成的事情。",
+      "expect": "未收录（中文文档缺少 api-key 章节，已核对）"
+    }
+  ],
+  "per_case": null
+}
