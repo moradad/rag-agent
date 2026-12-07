@@ -17,6 +17,7 @@
 """
 
 import os
+import threading
 
 # ---------- 本地模型目录（离线优先） ----------
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -37,31 +38,52 @@ CHROMA_PATH = os.getenv("CHROMA_PATH", os.path.join(_BASE_DIR, "chroma_pure_db")
 COLLECTION_NAME = os.getenv("COLLECTION_NAME", "rag_demo")
 
 _embedding_fn = None
+_embedding_lock = threading.Lock()
+
+_client = None
+_client_lock = threading.Lock()
 
 
 def get_embedding_function():
-    """惰性构造 embedding function（避免 import 时就加载模型）。"""
+    """惰性构造 embedding function（首次调用会加载模型，约 10s）。
+
+    加锁避免后台预热与首个请求并发时重复加载（10s 的重复开销不可接受）。
+    """
     global _embedding_fn
     if _embedding_fn is None:
-        from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
+        with _embedding_lock:
+            if _embedding_fn is None:
+                from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 
-        _embedding_fn = SentenceTransformerEmbeddingFunction(model_name=EMBEDDING_MODEL)
+                _embedding_fn = SentenceTransformerEmbeddingFunction(model_name=EMBEDDING_MODEL)
     return _embedding_fn
 
 
 def get_client():
-    import chromadb
+    """复用同一个 Chroma 客户端（新建一次约 1.9s，健康检查也会用到）。"""
+    global _client
+    if _client is None:
+        with _client_lock:
+            if _client is None:
+                import chromadb
 
-    return chromadb.PersistentClient(path=CHROMA_PATH)
+                _client = chromadb.PersistentClient(path=CHROMA_PATH)
+    return _client
 
 
-def get_collection():
-    """获取已存在的集合（不存在则抛错，提示先建库）。"""
-    return get_client().get_collection(COLLECTION_NAME, embedding_function=get_embedding_function())
+def get_collection(name: str | None = None):
+    """获取已存在的集合（不存在则抛错，提示先建库）。
+
+    name 为空时使用环境变量 COLLECTION_NAME，保持原有调用完全等价。
+    """
+    return get_client().get_collection(
+        name or COLLECTION_NAME, embedding_function=get_embedding_function()
+    )
 
 
-def get_or_create_collection():
+def get_or_create_collection(name: str | None = None):
+    target = name or COLLECTION_NAME
     client = get_client()
-    if COLLECTION_NAME in [c.name for c in client.list_collections()]:
-        return client.get_collection(COLLECTION_NAME, embedding_function=get_embedding_function())
-    return client.create_collection(COLLECTION_NAME, embedding_function=get_embedding_function())
+    if target in [c.name for c in client.list_collections()]:
+        return client.get_collection(target, embedding_function=get_embedding_function())
+    return client.create_collection(target, embedding_function=get_embedding_function())

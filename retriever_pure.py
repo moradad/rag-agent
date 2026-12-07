@@ -77,16 +77,48 @@ MD_HR = re.compile(r"^\s*([-*_]\s*){3,}$", re.M)
 # 一级标题：中文数字顿号（一、）或阿拉伯数字加点（1.）
 SECTION_PATTERN = re.compile(r"^(?:[一二三四五六七八九十]+、|\d+\.\s*)")
 
+# --keep-code 时单个代码块保留的最大字符数
+CODE_COMPACT_LIMIT = 200
+
+
+def _compact_code_block(match: re.Match) -> str:
+    """把 fenced code 压成一行可检索文本（--keep-code 时使用）。
+
+    API 文档里的关键标识符（CORSMiddleware / APIRouter / response_model）
+    几乎只出现在代码块中，整块丢弃会让"怎么写 / 怎么配"类问题永远检索不到。
+    这里只保留标识符与关键调用，丢弃空行、注释与围栏本身，避免引入大段代码噪声。
+    """
+    lines = []
+    for line in match.group(0).splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("```", "~~~")):
+            continue
+        if stripped.startswith(("#", "//")):
+            continue
+        lines.append(re.sub(r"\s+", " ", stripped))
+    code = " ".join(lines).strip()
+    if not code:
+        return "\n"
+    if len(code) > CODE_COMPACT_LIMIT:
+        code = code[:CODE_COMPACT_LIMIT].rstrip() + "…"
+    return f"\n代码示例：{code}\n"
+
 
 # ---------- 1. 文档加载 ----------
-def clean_markdown(text: str) -> str:
+def clean_markdown(text: str, keep_code: bool = False) -> str:
     """把 markdown 源文件压成适合语义检索的纯文本。
 
     处理顺序有讲究：frontmatter / 代码块必须在去掉 HTML 注释之前处理，
     否则代码块里的 <!-- --> 会把跨块的注释匹配撑开，吃掉正文。
+
+    keep_code=False（默认）：代码块整体丢弃，适合《边车模式》这类偏概念的文章；
+    keep_code=True：代码块压成一行标识符文本，适合 API 文档（代码本身就是答案）。
     """
     text = MD_FRONTMATTER.sub("", text)
-    text = MD_FENCE.sub("\n", text)          # 代码块整体丢弃（内容多为示例代码，非概念描述）
+    if keep_code:
+        text = MD_FENCE.sub(_compact_code_block, text)
+    else:
+        text = MD_FENCE.sub("\n", text)      # 代码块整体丢弃（内容多为示例代码，非概念描述）
     text = MD_HTML_COMMENT.sub("", text)
     text = MD_BADGE_LINE.sub("", text)       # 徽章 / 图片链接行
     text = MD_IMAGE.sub("", text)
@@ -104,12 +136,12 @@ def clean_markdown(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text)
 
 
-def load_text(file_path: str) -> str:
+def load_text(file_path: str, keep_code: bool = False) -> str:
     ext = os.path.splitext(file_path)[1].lower()
     if ext in (".txt", ".md", ".markdown"):
         with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
             text = f.read()
-        return clean_markdown(text) if ext in (".md", ".markdown", ".mdx") else text
+        return clean_markdown(text, keep_code=keep_code) if ext in (".md", ".markdown", ".mdx") else text
     if ext == ".pdf":
         from pypdf import PdfReader
 
@@ -130,21 +162,25 @@ def iter_files(path: str):
     return sorted(files)
 
 
-def load_documents(path: str):
+def load_documents(path: str, keep_code: bool = False):
     """加载一个文件或整个目录，返回 (文档列表, 被跳过的文件列表)。
 
     内容哈希去重：Data_base 里同时存在同一篇文章的多个副本时，
     重复片段会同时挤进 Top-k，稀释真正有区分度的召回结果。
+    keep_code：是否保留代码块中的标识符（API 文档建议开启）。
     """
     docs, skipped = [], []
     seen_hash = {}
+    # 相对路径的根：目录取其本身，单文件取所在目录。
+    # 用于 source_path（如 tutorial/security/first-steps.md），解决 basename 重名问题。
+    root = os.path.abspath(path if os.path.isdir(path) else os.path.dirname(path))
 
     for file_path in iter_files(path):
         if os.path.basename(file_path).startswith(EXCLUDE_PREFIX):
             skipped.append((file_path, "以下划线开头的内部/测试文件"))
             continue
         try:
-            text = load_text(file_path)
+            text = load_text(file_path, keep_code=keep_code)
         except Exception as exc:  # 单篇解析失败不应中断整批建库
             skipped.append((file_path, f"解析失败: {exc}"))
             continue
@@ -159,7 +195,15 @@ def load_documents(path: str):
             continue
 
         seen_hash[digest] = os.path.basename(file_path)
-        docs.append({"source": os.path.basename(file_path), "path": file_path, "text": text})
+        rel_path = os.path.relpath(file_path, root).replace("\\", "/")
+        docs.append(
+            {
+                "source": os.path.basename(file_path),
+                "source_path": rel_path,
+                "path": file_path,
+                "text": text,
+            }
+        )
 
     return docs, skipped
 
@@ -293,7 +337,13 @@ def build_corpus(docs, max_chars: int, min_chars: int):
         doc_chunks = build_chunks(clean_text(doc["text"]), max_chars, min_chars, doc_title)
         for idx, chunk in enumerate(doc_chunks):
             chunks.append(chunk)
-            metas.append({"source": doc["source"], "chunk_index": idx})
+            metas.append(
+                {
+                    "source": doc["source"],
+                    "source_path": doc.get("source_path", doc["source"]),
+                    "chunk_index": idx,
+                }
+            )
     return chunks, metas
 
 
@@ -319,13 +369,15 @@ def main():
     parser.add_argument("--min-chunk", type=int, default=MIN_CHUNK_CHARS,
                         help=f"短于该长度的片段丢弃（默认 {MIN_CHUNK_CHARS}）")
     parser.add_argument("--dry-run", action="store_true", help="只统计切分结果，不写向量库")
+    parser.add_argument("--keep-code", action="store_true",
+                        help="保留代码块中的标识符（API 文档建议开启；默认关闭）")
     args = parser.parse_args()
 
     if not os.path.exists(args.path):
         print(f"❌ 找不到路径: {args.path}")
         sys.exit(1)
 
-    docs, skipped = load_documents(args.path)
+    docs, skipped = load_documents(args.path, keep_code=args.keep_code)
     if not docs:
         print(f"❌ {args.path} 下没有可用文档")
         sys.exit(1)
@@ -351,6 +403,7 @@ def main():
     meta = {
         "chunk_size": args.chunk_size,
         "min_chunk": args.min_chunk,
+        "keep_code": args.keep_code,
         "doc_count": stats["doc_count"],
         "chunk_count": stats["chunk_count"],
         "avg_chunk_len": stats["avg_chunk_len"],
