@@ -3,6 +3,8 @@
 
 双击 build_db.bat         -> 建库/刷新向量库（仅首次，或改了 Data_base 文档后）
 双击 start_agent.bat      -> 只启动多工具 Agent（http://127.0.0.1:7862）★日常用这个
+双击 start_api.bat        -> 只启动 FastAPI 服务（http://127.0.0.1:8000，文档 /docs）
+双击 start_all.bat        -> 同时启动 API + Gradio 演示
 双击 start_dashboard.bat  -> 只启动数据飞轮看板（http://127.0.0.1:7861）
 
 注意：retriever_pure.py 内部是先删后建，所以不要每次启动都跑它。
@@ -18,6 +20,10 @@ python retriever_pure.py
 # 多工具 ReAct Agent（LangGraph ToolNode）—— 推荐演示入口
 python agent_react.py
 #   → http://127.0.0.1:7862
+
+# FastAPI 服务（HTTP + SSE）—— 接口入口
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+#   → http://127.0.0.1:8000/docs
 
 # RAG Agent - 语义检索 + ReAct 自我纠错 + 跨轮记忆
 python agent_langgraph.py
