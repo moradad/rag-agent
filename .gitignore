@@ -28,3 +28,7 @@ NEXT_WORK/
 .idea/
 .vscode/
 .DS_Store
+
+# CodeBuddy 本地计划与 JetBrains 运行配置
+.codebuddy/
+.run/
