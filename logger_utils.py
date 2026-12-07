@@ -4,7 +4,13 @@ import uuid
 from datetime import datetime
 from typing import Dict, Any
 
+from app.security.redaction import redact_mapping
+
 LOG_DIR = "./logs"
+
+
+def _redaction_enabled() -> bool:
+    return os.getenv("PII_REDACTION_ENABLED", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 def get_log_file_path():
     """根据当前日期生成日志文件路径，如 ./logs/2026-09-02.jsonl"""
@@ -21,10 +27,11 @@ def log_interaction(data: Dict[str, Any], session_id: str = None):
     if session_id is None:
         session_id = generate_session_id()
     
+    safe_data = redact_mapping(data) if _redaction_enabled() else data
     log_entry = {
         "timestamp": datetime.now().isoformat(),
         "session_id": session_id,
-        **data  # 包含 question, answer, route 等
+        **safe_data  # 包含 question, answer, route 等，已按需脱敏
     }
     file_path = get_log_file_path()
     with open(file_path, "a", encoding="utf-8") as f:
