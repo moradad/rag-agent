@@ -47,7 +47,7 @@ from embedding_utils import (
 )
 
 # ---------- 配置 ----------
-DEFAULT_DOC = "./Data_base/边车模式.txt"
+DEFAULT_DOC = "./Data_base/fastapi-zh"
 
 MAX_CHUNK_CHARS = 300          # 单片段最大字符数（默认值，可用 --chunk-size 覆盖）
 MIN_CHUNK_CHARS = 40           # 短于此长度的片段直接丢弃

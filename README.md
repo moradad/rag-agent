@@ -495,7 +495,7 @@ rag-agent/
 3. **M4 复测与验收**：下载本地 rerank 模型复测；达到页面 Top-1 ≥70% 后再把 `hybrid` 设为默认。
 4. **端到端评估**：RAGAS 或 LLM-as-Judge，补答案质量与幻觉率指标。
 5. **服务化补齐**：Redis checkpointer、API 容器化、鉴权与 CORS 策略。
-6. **公网验证与合规**：cloudflared 隧道与手机 4G 访问；域名/备案继续推迟；纸质合同材料待提供后按 `docs/career/06-compliance.md` 分析。
+6. **公网验证与合规**：cloudflared 隧道与手机 4G 访问；域名/备案继续推迟；上线前按 README 中的项目边界再做一次合规检查。
 
 ---
 
@@ -508,9 +508,6 @@ rag-agent/
 - 公开演示：`docs/public-demo.md`
 - 种子用户：`docs/seed-users.md`
 - 离线模式：`docs/offline-mode.md`
-- 产品化 backlog：`docs/career/05-productization-backlog.md`
-- 合规清单：`docs/career/06-compliance.md`
-- 语料与评测设计：`docs/career/08-corpus-and-eval-seed.md`
 - A/B 对照：`eval/ab_report.md`
 - M4 多模式实验：`eval/m4_report.md`
 - 运维场景评测：`eval/ops_seed_report.md`
