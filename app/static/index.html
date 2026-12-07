@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>运维工单知识库 · rag-agent</title>
+<link rel="stylesheet" href="/static/ops-console.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">RA</div>
+      <div><strong>rag-agent</strong><small>运维工单知识库 · 技术样板</small></div>
+    </div>
+    <div class="top-badges">
+      <span class="pill pill-primary" id="sceneBadge">SCENE · ops</span>
+      <span class="pill" id="profileBadge">PROFILE · demo</span>
+      <span class="pill pill-ok" id="securityBadge">PII / 注入防护 · 开启</span>
+    </div>
+    <div class="meta">
+      <span id="collection" class="hide-sm">ops_kb</span>
+      <span id="provider" class="hide-sm"></span>
+      <span id="model" class="hide-sm">加载中…</span>
+      <span class="dot" id="statusDot"></span>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="panel filters-panel" id="filterPanel">
+      <div class="panel-title"><h2>结构化过滤</h2><span>FILTERS</span></div>
+      <div class="filter-group"><label for="f-system">系统</label><select id="f-system"><option value="">全部</option><option>支付系统</option><option>平台运维</option><option>网络平台</option><option>可观测平台</option><option>通用</option></select></div>
+      <div class="filter-group"><label for="f-component">组件</label><select id="f-component"><option value="">全部</option><option>payment-api</option><option>mysql-order</option><option>k8s-worker</option><option>edge-gateway</option><option>log-collector</option></select></div>
+      <div class="filter-group"><label for="f-severity">严重级别</label><select id="f-severity"><option value="">全部</option><option>P1</option><option>P2</option><option>P3</option></select></div>
+      <div class="filter-group"><label for="f-env">环境</label><select id="f-env"><option value="">全部</option><option>生产</option><option>预发</option><option>测试</option><option>通用</option></select></div>
+      <div class="filter-group"><label for="f-status">工单状态</label><select id="f-status"><option value="">全部</option><option>已修复</option><option>观察中</option><option>已关闭</option><option>已归档</option><option>生效</option></select></div>
+      <div class="filter-group"><label for="f-doc_type">文档类型</label><select id="f-doc_type"><option value="">全部</option><option>ticket</option><option>runbook</option><option>sop</option><option>asset</option></select></div>
+      <div class="filter-group"><label for="f-ticket_id">工单号</label><select id="f-ticket_id"><option value="">全部</option><option>INC-1001</option><option>INC-1002</option><option>INC-1003</option><option>INC-1004</option><option>INC-1005</option></select></div>
+      <div class="filter-actions">
+        <button id="applyFilters" type="button">应用筛选</button>
+        <button id="clearFilters" class="ghost" type="button">清空</button>
+      </div>
+      <div class="active-filters" id="activeFilters"></div>
+    </aside>
+
+    <main class="chat-panel">
+      <section class="hero" id="hero">
+        <h1 id="heroTitle">从故障现象到 <em>可追溯的处置动作</em></h1>
+        <p id="heroDesc">运维工单、故障手册与 SOP 的检索问答演示。支持结构化过滤、证据溯源、拒答与脱敏；兼容 FastAPI 中文文档场景。</p>
+        <div class="chips" id="chips">
+          <button class="chip">payment-api 批量超时怎么定位？</button>
+          <button class="chip">P1 故障的响应流程是什么？</button>
+          <button class="chip">Pod 出现 CrashLoopBackOff 怎么排查？</button>
+        </div>
+      </section>
+      <section class="messages" id="messages" aria-live="polite"></section>
+    </main>
+
+    <aside class="panel evidence-panel" id="evidencePanel">
+      <div class="panel-title"><h2>证据面板</h2><span>EVIDENCE</span></div>
+      <p class="evidence-intro">展示本轮命中的工单 / SOP / 手册片段。点击上方“执行过程”可查看检索 query 与过滤条件。</p>
+      <div class="evidence-list" id="evidenceList">
+        <div class="evidence-empty">暂无检索证据<br />提问后自动展示来源文件与过滤条件</div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="composer">
+    <div class="box">
+      <textarea id="input" rows="1" placeholder="问一个运维问题，例如：支付系统 P1 超时怎么止血…（Enter 发送）" maxlength="2000"></textarea>
+      <button class="send" id="send" title="发送" aria-label="发送">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7-7-1z" fill="currentColor"/></svg>
+      </button>
+    </div>
+    <div class="hint">
+      <span>公开/自建脱敏语料 · 本地或兼容 LLM 端点 · 回答仅作技术演示</span>
+      <button class="new-chat" id="newChat">新对话</button>
+    </div>
+  </div>
+  <footer>回答由 AI 生成，可能存在错误；请结合证据卡片与原始文档判断。</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const messagesEl = $("messages");
+  const inputEl = $("input");
+  const sendBtn = $("send");
+  const heroEl = $("hero");
+  const evidenceList = $("evidenceList");
+  const SESSION_KEY = "rag_agent_session";
+  const FILTER_IDS = ["system", "component", "severity", "env", "status", "doc_type", "ticket_id"];
+
+  let sessionToken = sessionStorage.getItem(SESSION_KEY) || "";
+  let busy = false;
+  let controller = null;
+  let currentProfile = "demo";
+  let currentScene = "ops";
+  let currentFilters = {};
+
+  async function ensureSession(force) {
+    if (sessionToken && !force) return sessionToken;
+    const res = await fetch("/session", { method: "GET", credentials: "same-origin" });
+    if (!res.ok) throw new Error("会话创建失败（" + res.status + "）");
+    const data = await res.json();
+    sessionToken = data.session_id || "";
+    if (sessionToken) sessionStorage.setItem(SESSION_KEY, sessionToken);
+    return sessionToken;
+  }
+
+  async function chatRequest(body, signal, retried) {
+    const token = await ensureSession();
+    const res = await fetch("/chat/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Session-Token": token },
+      body: JSON.stringify(body),
+      signal,
+      credentials: "same-origin",
+    });
+    if (res.status === 401 && !retried) {
+      sessionToken = "";
+      sessionStorage.removeItem(SESSION_KEY);
+      await ensureSession(true);
+      return chatRequest(body, signal, true);
+    }
+    return res;
+  }
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function scrollIfNearBottom() {
+    const near = window.innerHeight + window.scrollY >= document.body.offsetHeight - 260;
+    if (near) window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+  }
+
+  function collectFilters() {
+    const next = {};
+    FILTER_IDS.forEach((key) => {
+      const node = $("f-" + key);
+      const value = node && node.value ? node.value.trim() : "";
+      if (value) next[key] = value;
+    });
+    return next;
+  }
+
+  function renderActiveFilters() {
+    const box = $("activeFilters");
+    box.textContent = "";
+    Object.entries(currentFilters).forEach(([key, value]) => {
+      box.appendChild(el("span", "filter-chip", key + "=" + value));
+    });
+  }
+
+  function setSceneUI(scene) {
+    currentScene = scene === "ops" ? "ops" : "fastapi";
+    $("sceneBadge").textContent = "SCENE · " + currentScene;
+    const isOps = currentScene === "ops";
+    $("filterPanel").classList.toggle("disabled", !isOps);
+    $("heroTitle").innerHTML = isOps
+      ? '从故障现象到 <em>可追溯的处置动作</em>'
+      : '基于 <em>FastAPI 中文文档</em> 的问答演示';
+    $("heroDesc").textContent = isOps
+      ? "运维工单、故障手册与 SOP 的检索问答演示。支持结构化过滤、证据溯源、拒答与脱敏；兼容 FastAPI 中文文档场景。"
+      : "回答由检索增强生成，逐字流式输出；文档没写的内容会明确说明。";
+    const chips = isOps
+      ? [
+          "payment-api 批量超时怎么定位？",
+          "P1 故障的响应流程是什么？",
+          "Pod 出现 CrashLoopBackOff 怎么排查？",
+          "mysql-order 连接池耗尽怎么处理？"
+        ]
+      : [
+          "本地前端调后端被浏览器拦了，怎么配 CORS？",
+          "main.py 路由太多，怎么拆成多个文件？",
+          "查询参数想限制最大长度，怎么写？"
+        ];
+    const box = $("chips");
+    box.textContent = "";
+    chips.forEach((text) => {
+      const btn = el("button", "chip", text);
+      btn.type = "button";
+      box.appendChild(btn);
+    });
+    if (!isOps) { currentFilters = {}; renderActiveFilters(); }
+  }
+
+  function addEvidence(source, filters) {
+    if (!source) return;
+    const existing = Array.from(evidenceList.querySelectorAll(".src")).some((n) => n.textContent === source);
+    if (existing) return;
+    if (evidenceList.querySelector(".evidence-empty")) evidenceList.textContent = "";
+    const card = el("div", "evidence-card");
+    card.appendChild(el("div", "src", source));
+    const tags = el("div", "tags");
+    Object.entries(filters || {}).forEach(([key, value]) => {
+      tags.appendChild(el("span", "evidence-tag", key + "=" + value));
+    });
+    if (!tags.children.length) tags.appendChild(el("span", "evidence-tag", "无过滤条件"));
+    card.appendChild(tags);
+    evidenceList.appendChild(card);
+  }
+
+  /* ---------- 安全 Markdown 渲染：先转义，再生成固定标签 ---------- */
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[ch]));
+  }
+
+  function inlineMd(text) {
+    let s = escapeHtml(text);
+    const codes = [];
+    s = s.replace(/`([^`\n]+)`/g, (_, code) => {
+      codes.push(code);
+      return "\u0000" + (codes.length - 1) + "\u0000";
+    });
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    s = s.replace(/\u0000(\d+)\u0000/g, (_, idx) => "<code>" + codes[Number(idx)] + "</code>");
+    return s;
+  }
+
+  function renderMarkdown(src) {
+    const lines = String(src || "").replace(/\r\n/g, "\n").split("\n");
+    const out = [];
+    let i = 0;
+    const isSpecial = (line) => /^\s*(#{1,4}\s|```|>\s?|[-*+]\s|\d+\.\s)/.test(line) || /^\s*---+\s*$/.test(line);
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      const fence = line.match(/^\s*```\s*([\w+#.-]*)\s*$/);
+      if (fence) {
+        const lang = fence[1] || "code";
+        i++;
+        const buf = [];
+        while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) { buf.push(lines[i]); i++; }
+        if (i < lines.length) i++;
+        out.push('<div class="code-block"><div class="code-head">' + escapeHtml(lang) +
+          '<button class="code-copy" type="button">复制</button></div><pre><code>' +
+          escapeHtml(buf.join("\n")) + "</code></pre></div>");
+        continue;
+      }
+      const heading = line.match(/^(#{1,4})\s+(.*)$/);
+      if (heading) {
+        const level = heading[1].length <= 2 ? 3 : 4;
+        out.push("<h" + level + ">" + inlineMd(heading[2]) + "</h" + level + ">");
+        i++;
+        continue;
+      }
+      if (/^\s*---+\s*$/.test(line)) { out.push("<hr>"); i++; continue; }
+      if (/^\s*>\s?/.test(line)) {
+        const buf = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+          buf.push(lines[i].replace(/^\s*>\s?/, "")); i++;
+        }
+        out.push("<blockquote>" + inlineMd(buf.join("\n")).replace(/\n/g, "<br>") + "</blockquote>");
+        continue;
+      }
+      if (/^\s*([-*+]|\d+\.)\s+/.test(line)) {
+        const ordered = /^\s*\d+\./.test(line);
+        const items = [];
+        while (i < lines.length && /^\s*([-*+]|\d+\.)\s+/.test(lines[i])) {
+          items.push(lines[i].replace(/^\s*([-*+]|\d+\.)\s+/, "")); i++;
+        }
+        const tag = ordered ? "ol" : "ul";
+        out.push("<" + tag + ">" + items.map((t) => "<li>" + inlineMd(t) + "</li>").join("") + "</" + tag + ">");
+        continue;
+      }
+      if (line.includes("|") && i + 1 < lines.length &&
+          /^\s*\|?[\s:|-]*-[\s:|-]*\|[\s:|-]*$/.test(lines[i + 1])) {
+        const parseRow = (row) => row.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|").map((cell) => cell.trim());
+        const header = parseRow(line);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].includes("|") && lines[i].trim()) { rows.push(parseRow(lines[i])); i++; }
+        out.push('<div class="table-wrap"><table><thead><tr>' +
+          header.map((h) => "<th>" + inlineMd(h) + "</th>").join("") +
+          "</tr></thead><tbody>" +
+          rows.map((r) => "<tr>" + r.map((c) => "<td>" + inlineMd(c) + "</td>").join("") + "</tr>").join("") +
+          "</tbody></table></div>");
+        continue;
+      }
+      const buf = [];
+      while (i < lines.length && lines[i].trim() && !isSpecial(lines[i])) { buf.push(lines[i]); i++; }
+      if (buf.length) out.push("<p>" + inlineMd(buf.join("\n")).replace(/\n/g, "<br>") + "</p>");
+      else i++;
+    }
+    return out.join("");
+  }
+
+  function addUser(text) {
+    const row = el("div", "msg user");
+    row.appendChild(el("div", "bubble", text));
+    messagesEl.appendChild(row);
+    heroEl.style.display = "none";
+    scrollIfNearBottom();
+  }
+
+  function addAssistant() {
+    const row = el("div", "msg ai");
+    row.appendChild(el("div", "avatar ai", "AI"));
+    const col = el("div", "col");
+    const trace = el("div", "trace");
+    trace.style.display = "none";
+    const head = el("div", "trace-head");
+    head.appendChild(el("b", "", "执行过程 / 过滤条件"));
+    const count = el("span", "trace-count", "0 步");
+    head.appendChild(count);
+    const steps = el("div", "trace-steps");
+    trace.appendChild(head); trace.appendChild(steps);
+    head.addEventListener("click", () => { steps.style.display = steps.style.display === "none" ? "" : "none"; });
+    const bubble = el("div", "bubble md");
+    const typing = el("div", "typing");
+    typing.appendChild(el("i")); typing.appendChild(el("i")); typing.appendChild(el("i"));
+    bubble.appendChild(typing);
+    col.appendChild(trace); col.appendChild(bubble); row.appendChild(col);
+    messagesEl.appendChild(row); scrollIfNearBottom();
+    return { row, col, trace, steps, count, bubble, typing, text: "", raf: null };
+  }
+
+  function addTraceStep(target, data) {
+    if (!data) return;
+    target.trace.style.display = "";
+    const step = el("div", "trace-step");
+    step.appendChild(el("span", "mark", data.status === "result" ? "✓" : "↳"));
+    let label = data.name || "工具";
+    let detail = "";
+    if (data.status === "call") {
+      if (data.name === "search_knowledge_base") {
+        label = "检索知识库";
+        detail = (data.args && data.args.query) || "";
+        if (data.args && data.args.filters) {
+          detail += "｜过滤：" + Object.entries(data.args.filters).map(([k, v]) => k + "=" + v).join(",");
+        }
+      } else if (data.name === "calculator") {
+        label = "计算"; detail = (data.args && data.args.expression) || "";
+      } else if (data.name === "execute_python_code") {
+        label = "执行代码"; detail = ((data.args && data.args.code) || "").slice(0, 80);
+      } else {
+        detail = Object.keys(data.args || {}).map((k) => k + "=" + String(data.args[k]).slice(0, 30)).join(", ");
+      }
+      step.appendChild(el("span", "txt", label + (detail ? "：" + detail : "")));
+    } else {
+      step.appendChild(el("span", "txt", "已返回：" + (data.preview || "").slice(0, 180)));
+    }
+    target.steps.appendChild(step);
+    target.count.textContent = target.steps.children.length + " 步";
+    scrollIfNearBottom();
+  }
+
+  function paint(target, final) {
+    target.bubble.innerHTML = renderMarkdown(target.text) + (final ? "" : '<span class="cursor"></span>');
+    target.bubble.querySelectorAll(".code-copy").forEach((btn) => {
+      btn.onclick = async () => {
+        const codeEl = btn.closest(".code-block").querySelector("code");
+        const code = codeEl ? codeEl.textContent : "";
+        try {
+          if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(code);
+          else {
+            const area = document.createElement("textarea");
+            area.value = code; document.body.appendChild(area); area.select(); document.execCommand("copy"); area.remove();
+          }
+          btn.textContent = "已复制";
+        } catch (_) { btn.textContent = "复制失败"; }
+        setTimeout(() => { btn.textContent = "复制"; }, 1500);
+      };
+    });
+  }
+
+  function renderAnswer(target, delta) {
+    if (target.typing) { target.typing.remove(); target.typing = null; }
+    target.text += delta;
+    if (target.raf) return;
+    target.raf = requestAnimationFrame(() => { target.raf = null; paint(target, false); scrollIfNearBottom(); });
+  }
+
+  function finalizeAnswer(target) {
+    if (target.raf) { cancelAnimationFrame(target.raf); target.raf = null; }
+    paint(target, true);
+    if (target.steps.children.length) target.steps.style.display = "none";
+  }
+
+  function addSources(target, sources, label) {
+    if (!sources.length) return;
+    const box = el("div", "sources");
+    box.appendChild(el("b", "", label || "参考来源"));
+    sources.slice(0, 8).forEach((src) => box.appendChild(el("span", "source-chip", src)));
+    target.col.appendChild(box);
+  }
+
+  function addCitationBadge(target, sources, retrievalCalled, refused, builtin) {
+    const badge = el("span", "cite-badge");
+    if (builtin) { badge.classList.add("builtin"); badge.textContent = "模型内置知识 · 未联网"; }
+    else if (refused) { badge.classList.add("warn"); badge.textContent = "未收录，检索片段仅供参考"; }
+    else if (sources.length) { badge.classList.add("ok"); badge.textContent = "已引用 " + sources.length + " 个来源"; }
+    else if (retrievalCalled) { badge.classList.add("warn"); badge.textContent = "检索未命中，回答未引用知识库"; }
+    else badge.textContent = "未使用知识库";
+    target.col.appendChild(badge);
+  }
+
+  function showError(target, message) {
+    if (target && target.typing) { target.typing.remove(); target.typing = null; }
+    if (target) target.row.classList.add("error");
+    const box = el("div", "", "⚠️ " + message);
+    (target ? target.bubble : messagesEl).appendChild(box);
+  }
+
+  function parseEvent(raw) {
+    let event = "message";
+    const data = [];
+    raw.split("\n").forEach((line) => {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) data.push(line.slice(5).trim());
+    });
+    if (!data.length) return null;
+    try { return { event, data: JSON.parse(data.join("\n")) }; }
+    catch (_) { return null; }
+  }
+
+  async function postJSON(url, body, signal) {
+    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+  }
+
+  function feedbackRow(target, requestId, question) {
+    if (!requestId) return;
+    const actions = el("div", "actions");
+    const up = el("button", "act", "有帮助");
+    const down = el("button", "act", "没帮助");
+    const reason = el("div", "reason");
+    const input = el("input");
+    input.placeholder = "哪里不对？例如：答非所问 / 引用错了 / 编造内容";
+    const submit = el("button", "", "提交");
+    reason.appendChild(input); reason.appendChild(submit);
+    async function sendFeedback(rating, why) {
+      try {
+        await postJSON("/feedback", {
+          request_id: requestId, rating, reason: why || null, question, answer: target.text,
+          profile: currentProfile, scene: currentScene,
+        });
+        up.disabled = true; down.disabled = true; up.classList.add("done"); down.classList.add("done");
+        up.textContent = rating >= 4 ? "已记录 · 有帮助" : "有帮助";
+        down.textContent = rating >= 4 ? "没帮助" : "已记录 · 没帮助";
+        reason.classList.remove("open");
+      } catch (e) { showError(target, "反馈提交失败：" + e.message); }
+    }
+    up.addEventListener("click", () => sendFeedback(5, ""));
+    down.addEventListener("click", () => {
+      if (reason.classList.contains("open")) { reason.classList.remove("open"); return; }
+      reason.classList.add("open"); input.focus();
+    });
+    submit.addEventListener("click", () => sendFeedback(2, input.value.trim()));
+    actions.appendChild(up); actions.appendChild(down); actions.appendChild(reason);
+    target.col.appendChild(actions);
+  }
+
+  function interruptCard(target, info) {
+    const card = el("div", "interrupt");
+    card.appendChild(el("b", "", "⚠️ 需要人工确认"));
+    card.appendChild(el("div", "", info.question || "检测到风险操作"));
+    if (info.code) card.appendChild(el("pre", "", info.code));
+    const row = el("div", "row");
+    const ok = el("button", "ok", "确认执行");
+    const no = el("button", "no", "取消");
+    let answered = false;
+    function answer(okFlag) {
+      if (answered) return;
+      answered = true; ok.disabled = true; no.disabled = true;
+      card.appendChild(el("div", "", okFlag ? "已确认，继续执行…" : "已取消。"));
+      send(okFlag ? "确认" : "取消", okFlag);
+    }
+    ok.addEventListener("click", () => answer(true));
+    no.addEventListener("click", () => answer(false));
+    row.appendChild(ok); row.appendChild(no); card.appendChild(row);
+    target.bubble.appendChild(card); scrollIfNearBottom();
+  }
+
+  async function send(text, resumeValue) {
+    if (busy) return;
+    const message = (text || "").trim();
+    if (!message) return;
+    const isResume = resumeValue !== undefined;
+    if (!isResume) addUser(message);
+    inputEl.value = ""; inputEl.style.height = "auto";
+    const target = addAssistant();
+    controller = new AbortController();
+    setBusy(true);
+    $("securityBadge").className = "pill pill-ok";
+    $("securityBadge").textContent = "PII / 注入防护 · 开启";
+    let lastSearchFilters = Object.assign({}, currentFilters);
+
+    try {
+      const res = await chatRequest({
+        message,
+        resume: isResume ? resumeValue : null,
+        profile: currentProfile,
+        scene: currentScene,
+        filters: currentScene === "ops" && Object.keys(currentFilters).length ? currentFilters : null,
+      }, controller.signal);
+
+      if (!res.ok) {
+        let msg = "请求失败（" + res.status + "）";
+        try { const err = await res.json(); if (err && err.error) msg = err.error.message || err.error.code || msg; } catch (_) {}
+        throw new Error(msg);
+      }
+      if (!res.body) throw new Error("浏览器不支持流式读取");
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+      let requestId = null;
+      let interruptData = null;
+      let errorMessage = null;
+      let retrievalCalled = false;
+      const sources = [];
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        buffer = buffer.replace(/\r\n/g, "\n");
+        let idx;
+        while ((idx = buffer.indexOf("\n\n")) !== -1) {
+          const raw = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          const parsed = parseEvent(raw);
+          if (!parsed) continue;
+          const { event, data } = parsed;
+          if (event === "token" && data.text) renderAnswer(target, data.text);
+          else if (event === "tool") {
+            addTraceStep(target, data);
+            if (data.name === "search_knowledge_base") {
+              retrievalCalled = true;
+              if (data.status === "call" && data.args && data.args.filters) lastSearchFilters = data.args.filters;
+              if (data.status === "result") {
+                const preview = String(data.preview || "");
+                if (/_REDACTED/.test(preview)) {
+                  $("securityBadge").className = "pill pill-warn";
+                  $("securityBadge").textContent = "已脱敏 PII";
+                }
+                if (/已忽略疑似指令/.test(preview)) {
+                  $("securityBadge").className = "pill pill-warn";
+                  $("securityBadge").textContent = "已拦截注入指令";
+                }
+                const found = preview.match(/来源：([^）)]+)/g) || [];
+                found.forEach((item) => {
+                  const src = item.replace("来源：", "").trim();
+                  if (src && !sources.includes(src)) { sources.push(src); addEvidence(src, lastSearchFilters); }
+                });
+              }
+            }
+          } else if (event === "interrupt") interruptData = data;
+          else if (event === "error") errorMessage = data.message || "服务出错";
+          else if (event === "done") {
+            requestId = data.request_id || null;
+            if (data.profile) { currentProfile = data.profile; $("profileBadge").textContent = "PROFILE · " + currentProfile; }
+            if (data.scene) setSceneUI(data.scene);
+          }
+        }
+      }
+
+      finalizeAnswer(target);
+      if (interruptData) interruptCard(target, interruptData);
+      else if (!target.text.trim() && !errorMessage) target.bubble.textContent = "（没有返回内容）";
+      if (errorMessage) showError(target, errorMessage);
+      const refused = /本地知识库未收录|知识库未收录|本地运维知识库未收录|未检索到相关内容|未检索到足够相关/.test(target.text);
+      const builtin = /模型内置知识|非知识库内容/.test(target.text);
+      if (!errorMessage && !interruptData) {
+        addCitationBadge(target, sources, retrievalCalled, refused, builtin);
+        addSources(target, sources, (refused || builtin) ? "检索片段（未采纳）" : "参考来源");
+      }
+      if (!errorMessage) feedbackRow(target, requestId, message);
+    } catch (err) {
+      if (err.name === "AbortError") { finalizeAnswer(target); target.bubble.appendChild(el("div", "", "已停止生成。")); }
+      else { finalizeAnswer(target); showError(target, err.message || "网络错误"); }
+    } finally {
+      controller = null; setBusy(false); inputEl.focus();
+    }
+  }
+
+  function setBusy(next) {
+    busy = next;
+    sendBtn.disabled = false;
+    sendBtn.classList.toggle("stop", next);
+    sendBtn.title = next ? "停止生成" : "发送";
+    sendBtn.innerHTML = next
+      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>'
+      : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7-7-1z" fill="currentColor"/></svg>';
+  }
+
+  sendBtn.addEventListener("click", () => { if (busy && controller) { controller.abort(); return; } send(inputEl.value); });
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!busy) send(inputEl.value); }
+  });
+  inputEl.addEventListener("input", () => {
+    inputEl.style.height = "auto";
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 140) + "px";
+  });
+
+  $("applyFilters").addEventListener("click", () => {
+    currentFilters = collectFilters();
+    renderActiveFilters();
+    inputEl.focus();
+  });
+  $("clearFilters").addEventListener("click", () => {
+    FILTER_IDS.forEach((key) => { const node = $("f-" + key); if (node) node.value = ""; });
+    currentFilters = {}; renderActiveFilters();
+  });
+
+  $("newChat").addEventListener("click", async () => {
+    if (busy && controller) controller.abort();
+    sessionToken = ""; sessionStorage.removeItem(SESSION_KEY);
+    try { await ensureSession(true); } catch (_) {}
+    messagesEl.textContent = "";
+    evidenceList.innerHTML = '<div class="evidence-empty">暂无检索证据<br />提问后自动展示来源文件与过滤条件</div>';
+    heroEl.style.display = ""; inputEl.focus();
+  });
+
+  $("chips").addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (chip && !busy) send(chip.textContent);
+  });
+
+  fetch("/api").then((r) => r.json()).then((a) => {
+    if (a.default_profile) currentProfile = a.default_profile;
+    $("profileBadge").textContent = "PROFILE · " + currentProfile;
+    setSceneUI(a.default_scene || "fastapi");
+  }).catch(() => {});
+
+  fetch("/health").then((r) => r.json()).then((h) => {
+    $("collection").textContent = h.collection || "unknown";
+    const model = (h.embedding_model || "").split(/[\\/]/).pop();
+    $("model").textContent = h.llm_model || model || "unknown";
+    $("model").title = "embedding: " + (model || "unknown");
+    if (h.llm_provider) { $("provider").textContent = h.llm_provider; $("provider").title = "provider host: " + (h.llm_base_url_host || ""); }
+    $("statusDot").classList.toggle("ok", h.status === "ok");
+    $("statusDot").title = h.status === "ok" ? "服务正常" : "服务降级";
+    if (h.scene) setSceneUI(h.scene);
+    if (h.profile) { currentProfile = h.profile; $("profileBadge").textContent = "PROFILE · " + currentProfile; }
+  }).catch(() => { $("model").textContent = "离线"; });
+
+  ensureSession().catch(() => {});
+  inputEl.focus();
+})();
+</script>
+</body>
+</html>
